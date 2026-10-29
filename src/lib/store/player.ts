@@ -10,6 +10,8 @@ import { haptic } from "@/lib/telegram";
  * Global audio player built on a single HTMLAudioElement singleton.
  * Handles queue, repeat, shuffle, seeking and error recovery.
  * Archive tracks resolve their direct MP3 URL lazily right before playback.
+ * SoundCloud tracks stream HLS: hls.js (lazy-loaded) feeds the same element
+ * via MSE; Safari uses its native HLS support instead.
  */
 interface PlayerState {
   current: Track | null;
@@ -55,6 +57,82 @@ let audio: HTMLAudioElement | null = null;
 let engineBound = false;
 const pending: Array<(a: HTMLAudioElement) => void> = [];
 const notify: Listener[] = [];
+
+// --- HLS (SoundCloud) ------------------------------------------------------
+interface HlsLike {
+  destroy: () => void;
+}
+let hlsInstance: HlsLike | null = null;
+
+function destroyHls(): void {
+  if (hlsInstance) {
+    try {
+      hlsInstance.destroy();
+    } catch {
+      // already destroyed
+    }
+    hlsInstance = null;
+  }
+}
+
+/**
+ * Load a track URL into the audio element.
+ * Regular sources get a plain `src`; SoundCloud playlists are fed through
+ * hls.js (lazy chunk import, only downloaded on the first SC track).
+ */
+async function loadIntoAudio(a: HTMLAudioElement, track: Track, url: string): Promise<void> {
+  destroyHls();
+
+  const needsHls = track.source === "soundcloud";
+  if (!needsHls) {
+    a.src = url;
+    return;
+  }
+
+  // Safari / iOS play m3u8 natively
+  if (a.canPlayType("application/vnd.apple.mpegurl")) {
+    a.src = url;
+    return;
+  }
+
+  // detach any plain source before MSE takes over
+  a.removeAttribute("src");
+  a.load();
+
+  const mod = await import("hls.js");
+  const Hls = mod.default;
+  if (!Hls.isSupported()) {
+    // last-ditch: let the browser try whatever it can
+    a.src = url;
+    return;
+  }
+
+  const inst = new Hls({ enableWorker: true, maxBufferLength: 30 });
+  hlsInstance = inst;
+  inst.attachMedia(a);
+  inst.loadSource(url);
+
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (!settled) {
+        settled = true;
+        resolve();
+      }
+    };
+    inst.on(Hls.Events.MANIFEST_PARSED, finish);
+    inst.on(Hls.Events.ERROR, (_evt, data) => {
+      if (data.fatal) {
+        destroyHls();
+        // route through the existing error handler (auto-skip)
+        a.dispatchEvent(new Event("error"));
+        finish();
+      }
+    });
+    // never hang the queue on a stalled manifest
+    setTimeout(finish, 12000);
+  });
+}
 
 function getAudio(): HTMLAudioElement | null {
   if (typeof window === "undefined") return null;
@@ -152,9 +230,11 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       // the user may have skipped elsewhere while we were resolving
       if (usePlayer.getState().current?.id !== track.id) return;
 
-      a.src = playable.streamUrl;
-      a.volume = get().volume;
+      await loadIntoAudio(a, playable, playable.streamUrl);
+      // skipped while the HLS manifest was parsing
+      if (usePlayer.getState().current?.id !== track.id) return;
       if (playable.duration) set({ duration: playable.duration });
+      a.volume = get().volume;
       void a.play().catch(() => {
         // autoplay rejection — wait for user gesture; keep track loaded
         set({ isPlaying: false });

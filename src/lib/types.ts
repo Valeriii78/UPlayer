@@ -1,6 +1,6 @@
 /** Normalized application types shared across the client. */
 
-export type TrackSource = "audius" | "archive" | "radio" | "jamendo";
+export type TrackSource = "audius" | "archive" | "radio" | "jamendo" | "soundcloud" | "deezer" | "youtube";
 
 /** Human-readable source labels (Russian) used across UI badges. */
 export const SOURCE_LABELS: Record<TrackSource, string> = {
@@ -8,6 +8,9 @@ export const SOURCE_LABELS: Record<TrackSource, string> = {
   archive: "Архив",
   radio: "Радио",
   jamendo: "Jamendo",
+  soundcloud: "SoundCloud",
+  deezer: "Deezer",
+  youtube: "YouTube",
 };
 
 export interface Track {
@@ -32,6 +35,10 @@ export interface Track {
   permalink: string | null;
   /** live streams (radio) have no duration and cannot be seeked */
   live?: boolean;
+  /** original id inside the source catalog (used for related/artist lookups) */
+  nativeId?: string;
+  /** only a short preview is playable (Deezer public API gives 30 seconds) */
+  previewOnly?: boolean;
 }
 
 export interface RawAudiusUser {

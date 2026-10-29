@@ -7,6 +7,13 @@ import { AUDIUS_GENRES, fetchTrending, searchTracks, genreLabel } from "@/lib/au
 import { archivePopular, searchArchive } from "@/lib/archive-client";
 import { searchStations, topStations } from "@/lib/radio-client";
 import { jamendoPopular, probeJamendo, searchJamendo } from "@/lib/jamendo-client";
+import {
+  probeSoundCloud,
+  searchSoundCloud,
+  soundCloudPopular,
+} from "@/lib/soundcloud-client";
+import { deezerChart, probeDeezer, searchDeezer } from "@/lib/deezer-client";
+import { probeYoutube, searchYoutube } from "@/lib/youtube-client";
 import { TrackRow } from "@/components/volna/track-row";
 import { Skeleton } from "@/components/ui/skeleton";
 import { haptic } from "@/lib/telegram";
@@ -20,6 +27,9 @@ const FALLBACK_HEADERS: Record<TrackSource, string> = {
   archive: "Популярное в архиве",
   radio: "Популярные станции",
   jamendo: "Популярно на Jamendo",
+  soundcloud: "Мировой чарт SoundCloud",
+  deezer: "Мировой чарт Deezer",
+  youtube: "В тренде YouTube Music",
 };
 
 const EMPTY_HINTS: Record<TrackSource, string> = {
@@ -27,10 +37,16 @@ const EMPTY_HINTS: Record<TrackSource, string> = {
   archive: "Попробуйте изменить запрос — поиск идёт по свободным коллекциям Internet Archive (netlabels, живые концерты, свободная музыка)",
   radio: "Поиск идёт по десяткам тысяч радиостанций Radio Browser — попробуйте жанр или город",
   jamendo: "Поиск идёт по каталогу свободных треков Jamendo (Creative Commons)",
+  soundcloud: "Поиск идёт по всему каталогу SoundCloud — треки, ремиксы, диджей-сеты",
+  deezer: "Поиск идёт по каталогу Deezer — доступны 30-секундные превью каждого трека",
+  youtube: "Поиск идёт по YouTube Music — нужен настроенный сервер Piped (YTM_API_BASE)",
 };
 
 export function SearchTab() {
   const [jamendoOn, setJamendoOn] = useState(false);
+  const [scOn, setScOn] = useState(false);
+  const [dzOn, setDzOn] = useState(false);
+  const [ytOn, setYtOn] = useState(false);
   const [source, setSource] = useState<TrackSource>("audius");
   const [raw, setRaw] = useState("");
   const [query, setQuery] = useState("");
@@ -44,12 +60,15 @@ export function SearchTab() {
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
 
-  // Jamendo activates server-side only when JAMENDO_CLIENT_ID is configured
+  // Sources with runtime availability probes. SoundCloud activates after the
+  // client id is discovered; Deezer only when the API is reachable from the
+  // host network; YouTube only when a Piped-compatible server is configured.
   useEffect(() => {
     let cancelled = false;
-    probeJamendo()
-      .then((on) => !cancelled && setJamendoOn(on))
-      .catch(() => undefined);
+    probeJamendo().then((on) => !cancelled && setJamendoOn(on)).catch(() => undefined);
+    probeSoundCloud().then((on) => !cancelled && setScOn(on)).catch(() => undefined);
+    probeDeezer().then((on) => !cancelled && setDzOn(on)).catch(() => undefined);
+    probeYoutube().then((on) => !cancelled && setYtOn(on)).catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -58,12 +77,15 @@ export function SearchTab() {
   const SOURCES = useMemo<Array<{ id: TrackSource; label: string }>>(() => {
     const base: Array<{ id: TrackSource; label: string }> = [
       { id: "audius", label: "Audius" },
+      { id: "soundcloud", label: "SoundCloud" },
       { id: "archive", label: "Архив" },
       { id: "radio", label: "Радио" },
     ];
+    if (dzOn) base.splice(2, 0, { id: "deezer", label: "Deezer" });
+    if (ytOn) base.push({ id: "youtube", label: "YouTube" });
     if (jamendoOn) base.push({ id: "jamendo", label: "Jamendo" });
     return base;
-  }, [jamendoOn]);
+  }, [jamendoOn, dzOn, ytOn]);
 
   // debounce raw -> run the search inside a timer callback (no sync setState in effects)
   useEffect(() => {
@@ -88,7 +110,13 @@ export function SearchTab() {
             ? searchStations(q, 30)
             : source === "jamendo"
               ? searchJamendo(q, 30)
-              : searchTracks(q, 40);
+              : source === "soundcloud"
+                ? searchSoundCloud(q, 40)
+                : source === "deezer"
+                  ? searchDeezer(q, 40)
+                  : source === "youtube"
+                    ? searchYoutube(q, 40)
+                    : searchTracks(q, 40);
       request
         .then((tracks) => {
           if (controller.signal.aborted) return;
@@ -117,7 +145,13 @@ export function SearchTab() {
           ? topStations(12)
           : source === "jamendo"
             ? jamendoPopular(12)
-            : fetchTrending({ limit: 10 });
+            : source === "soundcloud"
+              ? soundCloudPopular(12)
+              : source === "deezer"
+                ? deezerChart(12)
+                : source === "youtube"
+                  ? searchYoutube("top hits", 12)
+                  : fetchTrending({ limit: 10 });
     request
       .then((tracks) => !cancelled && setFallback({ source, tracks }))
       .catch(() => undefined);

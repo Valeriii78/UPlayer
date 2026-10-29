@@ -3,6 +3,13 @@ import { fetchArtistTracks, fetchSimilarCandidates } from "@/lib/audius-client";
 import { searchArchiveByCreator } from "@/lib/archive-client";
 import { stationsByTag, topStations } from "@/lib/radio-client";
 import { jamendoArtistTracks, jamendoByTag, jamendoPopular } from "@/lib/jamendo-client";
+import {
+  scRelatedTracks,
+  scUserTracks,
+  searchSoundCloud,
+} from "@/lib/soundcloud-client";
+import { deezerArtistRadio, deezerArtistTop } from "@/lib/deezer-client";
+import { searchYoutube } from "@/lib/youtube-client";
 import { usePlayer } from "@/lib/store/player";
 
 /**
@@ -11,10 +18,13 @@ import { usePlayer } from "@/lib/store/player";
  *  - startSimilarMix(seed):  keep the seed playing, fill the queue with similar tracks
  *
  * Source mapping:
- *  - audius  : /users/{id}/tracks + trending-based candidates
- *  - archive : creator search (Solr)
- *  - radio   : stations sharing the seed's tag, else top stations
- *  - jamendo : artist_id tracks + same-genre tag search
+ *  - audius     : /users/{id}/tracks + trending-based candidates
+ *  - archive    : creator search (Solr)
+ *  - radio      : stations sharing the seed's tag, else top stations
+ *  - jamendo    : artist_id tracks + same-genre tag search
+ *  - soundcloud : user tracks, else search by artist name; related for mixes
+ *  - deezer     : artist top; artist radio (flow) for mixes
+ *  - youtube    : search by uploader name (best effort)
  */
 
 function dedupe(pool: Track[], excludeIds: Set<string>): Track[] {
@@ -31,6 +41,7 @@ function dedupe(pool: Track[], excludeIds: Set<string>): Track[] {
 export async function startArtistRadio(seed: Track): Promise<boolean> {
   // radio stations have no "artist catalog" — the UI hides the pill for them
   if (seed.source === "radio") return false;
+  if (seed.source === "deezer") return false; // previews only — radio builds on full tracks
 
   let pool: Track[] = [];
 
@@ -38,6 +49,20 @@ export async function startArtistRadio(seed: Track): Promise<boolean> {
     pool = await searchArchiveByCreator(seed.artist, 40).catch(() => []);
   } else if (seed.source === "jamendo" && seed.artistId) {
     pool = await jamendoArtistTracks(seed.artistId, 40).catch(() => []);
+  } else if (seed.source === "soundcloud") {
+    if (seed.artistId) {
+      pool = await scUserTracks(seed.artistId, 40).catch(() => []);
+    }
+    if (pool.length === 0 && seed.artist) {
+      const byName = await searchSoundCloud(seed.artist, 30).catch(() => []);
+      pool = byName.filter((t) => t.artist.toLowerCase().includes(seed.artist.toLowerCase()));
+    }
+  } else if (seed.source === "youtube") {
+    if (seed.artist && seed.artist !== "YouTube") {
+      const byName = await searchYoutube(seed.artist, 30).catch(() => []);
+      const uploader = seed.artistId;
+      pool = uploader ? byName.filter((t) => t.artistId === uploader) : byName;
+    }
   } else if (seed.source === "audius" && seed.artistId) {
     pool = await fetchArtistTracks(seed.artistId, 40).catch(() => []);
   }
@@ -86,6 +111,33 @@ export async function startSimilarMix(seed: Track): Promise<boolean> {
       batches.push(await jamendoPopular(25).catch(() => []));
     }
     pool = dedupe(batches.flat(), new Set([seed.id]));
+  } else if (seed.source === "soundcloud") {
+    const batches: Track[][] = [];
+    if (seed.nativeId) {
+      batches.push(await scRelatedTracks(seed.nativeId, 30).catch(() => []));
+    }
+    if (batches.length === 0 && seed.artistId) {
+      batches.push(await scUserTracks(seed.artistId, 25).catch(() => []));
+    }
+    if (batches.length === 0 && seed.genre) {
+      batches.push(await searchSoundCloud(seed.genre, 25).catch(() => []));
+    }
+    pool = dedupe(batches.flat(), new Set([seed.id]));
+  } else if (seed.source === "deezer") {
+    const batches: Track[][] = [];
+    if (seed.artistId) {
+      batches.push(await deezerArtistRadio(seed.artistId, 25).catch(() => []));
+      if (batches[0].length === 0) {
+        batches[0] = await deezerArtistTop(seed.artistId, 25).catch(() => []);
+      }
+    }
+    pool = dedupe(batches.flat(), new Set([seed.id]));
+  } else if (seed.source === "youtube") {
+    const words = seed.title.split(/\s+/).filter((w) => w.length > 3).slice(0, 4);
+    if (words.length > 0) {
+      const found = await searchYoutube(words.join(" "), 30).catch(() => []);
+      pool = dedupe(found, new Set([seed.id]));
+    }
   } else {
     pool = dedupe(await fetchSimilarCandidates(seed, 40).catch(() => []), new Set([seed.id]));
   }

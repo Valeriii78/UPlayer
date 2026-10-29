@@ -181,15 +181,16 @@ export async function archivePlayback(identifier: string): Promise<ArchivePlayba
 
     // prefer the first file in natural track order among the chosen format
     const pool = pick([chosen.format ?? ""]) ;
-    if (pool.length > 1) chosen = pool[0];
+    if (pool.length > 1 && pool[0]?.name) chosen = pool[0];
 
     const rawTitle = json.metadata?.title;
     const itemTitle = Array.isArray(rawTitle) ? rawTitle[0] : rawTitle;
     const fileTitle = chosen.title ?? null;
+    const fileName = chosen.name ?? "";
 
     const value: ArchivePlayback = {
       identifier,
-      streamUrl: `https://archive.org/download/${encodeURIComponent(identifier)}/${encodeURIComponent(chosen.name)}`,
+      streamUrl: `https://archive.org/download/${encodeURIComponent(identifier)}/${encodeURIComponent(fileName)}`,
       duration: parseLength(chosen.length),
       title: fileTitle || itemTitle || null,
     };

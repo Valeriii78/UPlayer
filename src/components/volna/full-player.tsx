@@ -60,14 +60,20 @@ export function FullPlayer() {
   const [mixBusy, setMixBusy] = useState<"radio" | "similar" | null>(null);
 
   const isRadio = current?.source === "radio";
-  const isJamendo = current?.source === "jamendo";
+  const hasAuthorRadio = !isRadio && current?.source !== "deezer";
   const headerLabel = isRadio
     ? "Волна · прямой эфир"
     : current?.source === "archive"
       ? "Волна · Internet Archive"
-      : isJamendo
+      : current?.source === "jamendo"
         ? "Волна · Jamendo"
-        : "Волна · сейчас играет";
+        : current?.source === "soundcloud"
+          ? "Волна · SoundCloud"
+          : current?.source === "deezer"
+            ? "Волна · Deezer · превью 30 с"
+            : current?.source === "youtube"
+              ? "Волна · YouTube Music"
+              : "Волна · сейчас играет";
 
   const pct = duration > 0 ? (progress / duration) * 100 : 0;
 
@@ -202,11 +208,11 @@ export function FullPlayer() {
 
               {/* in-playback mixes: author radio / similar mix / queue */}
               <div
-                className={cn("mt-4 grid gap-2", isRadio ? "grid-cols-2" : "grid-cols-3")}
+                className={cn("mt-4 grid gap-2", hasAuthorRadio ? "grid-cols-3" : "grid-cols-2")}
                 role="group"
                 aria-label="Миксы и очередь"
               >
-                {!isRadio && (
+                {!hasAuthorRadio ? null : (
                   <MixPill
                     icon={mixBusy === "radio" ? Loader2 : User}
                     spinning={mixBusy === "radio"}
