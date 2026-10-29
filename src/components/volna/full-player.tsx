@@ -21,7 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { SOURCE_LABELS, Track } from "@/lib/types";
+import { Track } from "@/lib/types";
 import { usePlayer } from "@/lib/store/player";
 import { useLibrary } from "@/lib/store/library";
 import { startArtistRadio, startSimilarMix } from "@/lib/mix";
@@ -63,17 +63,9 @@ export function FullPlayer() {
   const hasAuthorRadio = !isRadio && current?.source !== "deezer";
   const headerLabel = isRadio
     ? "Волна · прямой эфир"
-    : current?.source === "archive"
-      ? "Волна · Internet Archive"
-      : current?.source === "jamendo"
-        ? "Волна · Jamendo"
-        : current?.source === "soundcloud"
-          ? "Волна · SoundCloud"
-          : current?.source === "deezer"
-            ? "Волна · Deezer · превью 30 с"
-            : current?.source === "youtube"
-              ? "Волна · YouTube Music"
-              : "Волна · сейчас играет";
+    : current?.previewOnly
+      ? "Волна · превью 30 с"
+      : "Волна · сейчас играет";
 
   const pct = duration > 0 ? (progress / duration) * 100 : 0;
 
@@ -517,7 +509,6 @@ function QueueRow({
           </p>
           <p className="truncate text-[12px] leading-tight text-white/40">
             {track.artist}
-            {track.source !== "audius" ? ` · ${SOURCE_LABELS[track.source]}` : ""}
           </p>
         </div>
         <span className="shrink-0 text-[11px] tabular-nums text-white/30">

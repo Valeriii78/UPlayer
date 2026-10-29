@@ -187,7 +187,7 @@ export function WaveTab({ startSignal }: WaveTabProps) {
           setFeed((prev) => [...prev, ...scorePool(dedupe(pool, seenIds.current))]);
         }
       } catch {
-        if (reset) setError("Нет связи с Audius. Проверьте соединение и попробуйте снова.");
+        if (reset) setError("Нет связи с сервером. Проверьте соединение и попробуйте снова.");
       } finally {
         setLoading(false);
         setAppending(false);
@@ -267,7 +267,7 @@ export function WaveTab({ startSignal }: WaveTabProps) {
     const gw = lib.genreWeights[current.genre ?? ""] ?? 0;
     if (aw > 0) return `Вам нравится ${current.artist}`;
     if (gw > 0) return `Тяга к жанру «${genreLabel(current.genre)}»`;
-    if (mode === "new") return "Свежий релиз с Audius";
+    if (mode === "new") return "Свежий релиз";
     return "Новое для вас — дайте шанс";
   }, [current, mode]);
 

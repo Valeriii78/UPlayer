@@ -2,17 +2,6 @@
 
 export type TrackSource = "audius" | "archive" | "radio" | "jamendo" | "soundcloud" | "deezer" | "youtube";
 
-/** Human-readable source labels (Russian) used across UI badges. */
-export const SOURCE_LABELS: Record<TrackSource, string> = {
-  audius: "Audius",
-  archive: "Архив",
-  radio: "Радио",
-  jamendo: "Jamendo",
-  soundcloud: "SoundCloud",
-  deezer: "Deezer",
-  youtube: "YouTube",
-};
-
 export interface Track {
   id: string;
   /** which catalog the track comes from */

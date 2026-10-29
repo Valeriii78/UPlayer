@@ -129,7 +129,7 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
       <section aria-label="Период чарта" className="flex items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-[17px] font-semibold text-white">
           <Flame className="h-5 w-5 text-violet-400" />
-          Чарт Audius
+          Чарт
         </h2>
         <div className="flex rounded-full border border-white/10 bg-white/[0.04] p-0.5">
           {(Object.keys(TIME_LABELS) as TimeRange[]).map((t) => (
@@ -271,9 +271,6 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
               </button>
             ))}
           </div>
-          <p className="px-1 text-[11.5px] leading-snug text-white/30">
-            Третий источник — Radio Browser: тысячи живых станций, без ключей и рекламы
-          </p>
         </section>
       )}
     </div>

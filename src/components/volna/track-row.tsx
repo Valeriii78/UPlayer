@@ -1,8 +1,8 @@
 "use client";
 
 import { memo } from "react";
-import { Archive, AudioLines, Cloud, Disc3, Heart, Pause, Play, Radio, Youtube } from "lucide-react";
-import { Track, TrackSource } from "@/lib/types";
+import { Heart, Pause, Play } from "lucide-react";
+import { Track } from "@/lib/types";
 import { usePlayer } from "@/lib/store/player";
 import { useLibrary } from "@/lib/store/library";
 import { formatCount, formatDuration } from "@/lib/format";
@@ -17,16 +17,6 @@ interface TrackRowProps {
   rank?: number;
   highlight?: boolean;
 }
-
-/** Compact source badge shown for every non-Audius track. */
-const SOURCE_BADGES: Record<Exclude<TrackSource, "audius">, { icon: typeof Archive; label: string }> = {
-  archive: { icon: Archive, label: "Архив" },
-  radio: { icon: Radio, label: "Радио" },
-  jamendo: { icon: AudioLines, label: "Jamendo" },
-  soundcloud: { icon: Cloud, label: "SoundCloud" },
-  deezer: { icon: Disc3, label: "Deezer" },
-  youtube: { icon: Youtube, label: "YouTube" },
-};
 
 function TrackRowImpl({ track, queue, rank, highlight = false }: TrackRowProps) {
   const current = usePlayer((s) => s.current);
@@ -106,16 +96,11 @@ function TrackRowImpl({ track, queue, rank, highlight = false }: TrackRowProps) 
           {track.artist}
           {track.genre && !track.live ? ` · ${genreLabel(track.genre)}` : ""}
         </p>
-        {track.source !== "audius" && (() => {
-          const badge = SOURCE_BADGES[track.source];
-          return (
-            <span className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-1.5 py-[1px] text-[9.5px] font-semibold uppercase tracking-wider text-white/40">
-              <badge.icon className="h-2.5 w-2.5" />
-              {badge.label}
-              {track.previewOnly ? " · превью 30 с" : ""}
-            </span>
-          );
-        })()}
+        {track.previewOnly && (
+          <span className="mt-0.5 inline-flex items-center rounded-full bg-white/[0.06] px-1.5 py-[1px] text-[9.5px] font-semibold uppercase tracking-wider text-white/40">
+            превью 30 с
+          </span>
+        )}
       </div>
 
       <button
