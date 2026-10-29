@@ -1,0 +1,89 @@
+/** Normalized application types shared across the client. */
+
+export interface Track {
+  id: string;
+  title: string;
+  artist: string;
+  artistId: string;
+  artworkSmall: string | null;
+  artworkLarge: string | null;
+  duration: number;
+  genre: string | null;
+  mood: string | null;
+  playCount: number;
+  favoriteCount: number;
+  releaseDate: string | null;
+  createdAt: string | null;
+  streamUrl: string;
+  permalink: string | null;
+}
+
+export interface RawAudiusUser {
+  id: string;
+  name: string;
+  handle: string;
+  profile_picture?: Record<string, string> | null;
+  follower_count?: number;
+}
+
+export interface RawAudiusTrack {
+  id: string;
+  title: string;
+  user?: RawAudiusUser;
+  artwork?: Record<string, string> | null;
+  duration?: number;
+  genre?: string | null;
+  mood?: string | null;
+  play_count?: number;
+  favorite_count?: number;
+  repost_count?: number;
+  release_date?: string | null;
+  created_at?: string | null;
+  permalink?: string | null;
+  is_streamable?: boolean;
+  is_delete?: boolean;
+  is_unlisted?: boolean;
+  stem_of?: unknown;
+}
+
+export function normalizeTrack(raw: RawAudiusTrack): Track {
+  const art = raw.artwork ?? {};
+  return {
+    id: raw.id,
+    title: raw.title ?? "Без названия",
+    artist: raw.user?.name || raw.user?.handle || "Неизвестный артист",
+    artistId: raw.user?.id ?? "",
+    artworkSmall: art["150x150"] ?? art["480x480"] ?? art["1000x1000"] ?? null,
+    artworkLarge: art["1000x1000"] ?? art["480x480"] ?? art["150x150"] ?? null,
+    duration: raw.duration ?? 0,
+    genre: raw.genre ?? null,
+    mood: raw.mood ?? null,
+    playCount: raw.play_count ?? 0,
+    favoriteCount: raw.favorite_count ?? 0,
+    releaseDate: raw.release_date ?? raw.created_at ?? null,
+    createdAt: raw.created_at ?? null,
+    streamUrl: `/api/audius/v1/tracks/${raw.id}/stream`,
+    permalink: raw.permalink ? `https://audius.co${raw.permalink}` : null,
+  };
+}
+
+export function normalizeList(payload: unknown): Track[] {
+  const data =
+    payload && typeof payload === "object" && "data" in payload
+      ? (payload as { data?: unknown }).data
+      : payload;
+
+  if (!Array.isArray(data)) return [];
+
+  return (data as RawAudiusTrack[])
+    .filter(
+      (t) =>
+        t &&
+        typeof t.id === "string" &&
+        !t.is_delete &&
+        !t.is_unlisted &&
+        !t.stem_of &&
+        t.is_streamable !== false
+    )
+    .map(normalizeTrack);
+}

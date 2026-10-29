@@ -1,0 +1,131 @@
+"use client";
+
+import { memo } from "react";
+import { Heart, Pause, Play } from "lucide-react";
+import { Track } from "@/lib/types";
+import { usePlayer } from "@/lib/store/player";
+import { useLibrary } from "@/lib/store/library";
+import { formatCount, formatDuration } from "@/lib/format";
+import { genreLabel } from "@/lib/audius-client";
+import { Artwork } from "@/components/volna/artwork";
+import { haptic } from "@/lib/telegram";
+import { cn } from "@/lib/utils";
+
+interface TrackRowProps {
+  track: Track;
+  queue?: Track[];
+  rank?: number;
+  highlight?: boolean;
+}
+
+function TrackRowImpl({ track, queue, rank, highlight = false }: TrackRowProps) {
+  const current = usePlayer((s) => s.current);
+  const isPlaying = usePlayer((s) => s.isPlaying);
+  const playTrack = usePlayer((s) => s.playTrack);
+  const toggle = usePlayer((s) => s.toggle);
+
+  const liked = useLibrary((s) => Boolean(s.likeIds[track.id]));
+  const toggleLike = useLibrary((s) => s.toggleLike);
+
+  const isCurrent = current?.id === track.id;
+  const playing = isCurrent && isPlaying;
+
+  const handlePlay = () => {
+    if (isCurrent) {
+      toggle();
+    } else {
+      playTrack(track, queue);
+    }
+  };
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={`Играть ${track.title} — ${track.artist}`}
+      onClick={handlePlay}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          handlePlay();
+        }
+      }}
+      className={cn(
+        "group flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors cursor-pointer",
+        "hover:bg-white/[0.05] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-violet-500/60",
+        isCurrent && "bg-white/[0.07]"
+      )}
+    >
+      {rank !== undefined && (
+        <span
+          className={cn(
+            "w-6 shrink-0 text-center font-display text-sm tabular-nums",
+            highlight ? "text-transparent bg-clip-text bg-gradient-to-r from-violet-400 to-blue-400" : "text-white/30"
+          )}
+        >
+          {rank}
+        </span>
+      )}
+
+      <div className="relative shrink-0">
+        <Artwork src={track.artworkSmall} alt="" decorative rounded="rounded-xl" className="h-12 w-12" />
+        <div
+          className={cn(
+            "absolute inset-0 flex items-center justify-center rounded-xl bg-black/50 transition-opacity",
+            playing ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+          )}
+        >
+          {playing ? (
+            <Pause className="h-5 w-5 text-white" fill="currentColor" />
+          ) : (
+            <Play className="h-5 w-5 text-white translate-x-[1px]" fill="currentColor" />
+          )}
+        </div>
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <p
+          className={cn(
+            "truncate text-[15px] font-medium leading-tight",
+            isCurrent ? "text-violet-300" : "text-white"
+          )}
+        >
+          {track.title}
+        </p>
+        <p className="truncate text-[13px] leading-tight text-white/45 mt-0.5">
+          {track.artist}
+          {track.genre ? ` · ${genreLabel(track.genre)}` : ""}
+        </p>
+      </div>
+
+      <button
+        type="button"
+        aria-label={liked ? "Убрать из избранного" : "В избранное"}
+        onClick={(e) => {
+          e.stopPropagation();
+          haptic("light");
+          toggleLike(track);
+        }}
+        className="shrink-0 p-2 text-white/35 transition-colors hover:text-white/70 focus-visible:outline-none"
+      >
+        <Heart
+          className={cn(
+            "h-[18px] w-[18px] transition-all",
+            liked ? "text-violet-400 fill-violet-400 scale-110" : ""
+          )}
+          fill={liked ? "currentColor" : "none"}
+        />
+      </button>
+
+      <div className="hidden sm:flex shrink-0 w-14 flex-col items-end text-[11px] text-white/30 tabular-nums">
+        <span>{formatDuration(track.duration)}</span>
+        <span>{formatCount(track.playCount)} ▶</span>
+      </div>
+      <span className="sm:hidden shrink-0 text-[11px] text-white/30 tabular-nums w-10 text-right">
+        {formatDuration(track.duration)}
+      </span>
+    </div>
+  );
+}
+
+export const TrackRow = memo(TrackRowImpl);
