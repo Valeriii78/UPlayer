@@ -7,23 +7,46 @@ import { TabBar, TabId } from "@/components/volna/tab-bar";
 import { HomeTab } from "@/components/volna/home-tab";
 import { SearchTab } from "@/components/volna/search-tab";
 import { WaveTab } from "@/components/volna/wave-tab";
+import { RadioTab } from "@/components/volna/radio-tab";
+import { ProfileTab } from "@/components/volna/profile-tab";
 import { MiniPlayer } from "@/components/volna/mini-player";
 import { FullPlayer } from "@/components/volna/full-player";
+import { RoomScreen } from "@/components/volna/room-screen";
 import { usePlayer } from "@/lib/store/player";
 import { useLibrary } from "@/lib/store/library";
-import { initTelegram } from "@/lib/telegram";
+import { resolveTheme, useSettings } from "@/lib/store/settings";
+import { getTgColorScheme, getTgUser, initTelegram } from "@/lib/telegram";
+import { registerServiceWorker } from "@/lib/pwa";
+import { useT } from "@/lib/i18n";
 
 export function AppShell() {
+  const t = useT();
   const [tab, setTab] = useState<TabId>("home");
   const [waveSignal, setWaveSignal] = useState(0);
+  const [tgScheme, setTgScheme] = useState<"dark" | "light" | null>(null);
+
+  const themeChoice = useSettings((s) => s.theme);
+  const setDetectedLang = useSettings((s) => s.setDetectedLang);
+  const lang = useSettings((s) => s.lang);
 
   const error = usePlayer((s) => s.error);
+  const sleepStopAt = usePlayer((s) => s.sleepStopAt);
+  const sleepStartAt = usePlayer((s) => s.sleepStartAt);
+  const setSleepStop = usePlayer((s) => s.setSleepStop);
+  const setSleepStart = usePlayer((s) => s.setSleepStart);
   const likeCount = useLibrary((s) => s.likes.length);
   const totalPlays = useLibrary((s) => s.totalPlays);
 
   useEffect(() => {
     initTelegram();
-  }, []);
+    registerServiceWorker();
+    // detect language from Telegram user (RU/EN/AZ), fall back to browser
+    const tgUser = getTgUser();
+    const code = (tgUser?.langCode ?? (typeof navigator !== "undefined" ? navigator.language : "ru") ?? "ru").slice(0, 2);
+    setDetectedLang(code === "en" ? "en" : code === "az" ? "az" : "ru");
+    const id = setTimeout(() => setTgScheme(getTgColorScheme()), 300);
+    return () => clearTimeout(id);
+  }, [setDetectedLang]);
 
   useEffect(() => {
     if (error) {
@@ -31,13 +54,52 @@ export function AppShell() {
     }
   }, [error]);
 
+  // sleep timer ticks: stop or start playback when the deadline passes
+  useEffect(() => {
+    if (!sleepStopAt && !sleepStartAt) return;
+    const id = setInterval(() => {
+      const now = Date.now();
+      const s = usePlayer.getState();
+      const a = (window as unknown as { __volnaAudio?: HTMLAudioElement }).__volnaAudio;
+      if (s.sleepStopAt && now >= s.sleepStopAt) {
+        a?.pause();
+        s.setSleepStop(null);
+        toast(t("timer_canceled"));
+      }
+      if (s.sleepStartAt && now >= s.sleepStartAt) {
+        if (a && s.current) {
+          void a.play().catch(() => undefined);
+        } else if (s.queue.length > 0) {
+          s.playQueueAt(s.queue, Math.max(0, s.index));
+        }
+        s.setSleepStart(null);
+      }
+    }, 1000);
+    return () => clearInterval(id);
+  }, [sleepStopAt, sleepStartAt, t]);
+
+  const resolvedTheme = resolveTheme(themeChoice, tgScheme);
+  const isLight = resolvedTheme === "light";
+
+  useEffect(() => {
+    // keep the Telegram header in sync with the chosen theme
+    const tg = (window as unknown as { Telegram?: { WebApp?: { setHeaderColor?: (c: string) => void; setBackgroundColor?: (c: string) => void } } }).Telegram?.WebApp;
+    try {
+      tg?.setHeaderColor?.(isLight ? "#F4F2F8" : "#0B0B0F");
+      tg?.setBackgroundColor?.(isLight ? "#F4F2F8" : "#0B0B0F");
+    } catch {
+      // non-fatal
+    }
+  }, [isLight]);
+
   const openWave = () => {
+    useLibrary.getState().registerWave();
     setWaveSignal((s) => s + 1);
     setTab("wave");
   };
 
   return (
-    <div className="relative mx-auto flex h-[100dvh] max-w-[520px] flex-col overflow-hidden bg-[#0B0B0F] text-white sm:my-0 sm:border-x sm:border-white/[0.05]">
+    <div className={cnApp(isLight)} lang={lang === "auto" ? undefined : lang}>
       {/* Header */}
       <header className="relative z-20 shrink-0 border-b border-white/[0.05] bg-[#0B0B0F]/90 px-4 pb-3 pt-[max(14px,env(safe-area-inset-top))] backdrop-blur-xl">
         <div className="flex items-center justify-between">
@@ -58,7 +120,7 @@ export function AppShell() {
                 ВОЛНА
               </h1>
               <p className="mt-1 text-[10.5px] uppercase tracking-[0.22em] text-white/35">
-                слушай бесплатно
+                {t("app_tagline")}
               </p>
             </div>
           </div>
@@ -91,11 +153,18 @@ export function AppShell() {
         <div className={tab === "wave" ? "block" : "hidden"}>
           <WaveTab startSignal={waveSignal} />
         </div>
+        <div className={tab === "radio" ? "block" : "hidden"}>
+          <RadioTab />
+        </div>
+        <div className={tab === "profile" ? "block" : "hidden"}>
+          <ProfileTab />
+        </div>
       </main>
 
       {/* Players & nav */}
       <MiniPlayer />
       <FullPlayer />
+      <RoomScreen />
       <TabBar active={tab} onChange={setTab} />
 
       <Toaster
@@ -112,4 +181,13 @@ export function AppShell() {
       />
     </div>
   );
+}
+
+function cnApp(isLight: boolean): string {
+  return [
+    "relative mx-auto flex h-[100dvh] max-w-[520px] flex-col overflow-hidden bg-[#0B0B0F] text-white sm:my-0 sm:border-x sm:border-white/[0.05]",
+    isLight ? "theme-light" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }

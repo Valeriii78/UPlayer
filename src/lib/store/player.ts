@@ -4,6 +4,8 @@ import { create } from "zustand";
 import { Track } from "@/lib/types";
 import { resolveArchivePlayback } from "@/lib/archive-client";
 import { useLibrary } from "@/lib/store/library";
+import { useSettings } from "@/lib/store/settings";
+import { RoomAction } from "@/lib/room-protocol";
 import { haptic } from "@/lib/telegram";
 
 /**
@@ -26,8 +28,18 @@ interface PlayerState {
   expanded: boolean;
   error: string | null;
 
+  // listen-together room mode: controls are routed to the room instead of the local queue
+  roomCode: string | null;
+  roomOpen: boolean;
+  roomSend: ((action: RoomAction) => void) | null;
+  // sleep timer (stop playback) / delayed start (begin playback)
+  sleepStopAt: number | null;
+  sleepStartAt: number | null;
+
   playTrack: (track: Track, queue?: Track[]) => void;
   playQueueAt: (queue: Track[], index: number) => void;
+  /** room snapshot arrived: play the authoritative track at the given position */
+  playRoomTrack: (track: Track, position: number, queue: Track[], index: number) => void;
   /** replace everything after the current track with a new mix (current keeps playing) */
   extendQueueAfterCurrent: (pool: Track[]) => void;
   /** drag-and-drop reorder by track ids; current track keeps playing */
@@ -46,6 +58,10 @@ interface PlayerState {
   setDuration: (seconds: number) => void;
   setPlaying: (playing: boolean) => void;
   setError: (message: string | null) => void;
+  setRoomControl: (code: string | null, send: ((action: RoomAction) => void) | null) => void;
+  setRoomOpen: (open: boolean) => void;
+  setSleepStop: (minutes: number | null) => void;
+  setSleepStart: (minutes: number | null) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -161,10 +177,18 @@ function bindEngine(
 ): void {
   if (engineBound) return;
   engineBound = true;
+  let lastListenFlush = Date.now();
 
   onAudioReady((a) => {
     a.addEventListener("timeupdate", () => {
       set({ progress: a.currentTime });
+      // gamification: accumulate real listening time, flush every 5 seconds
+      const now = Date.now();
+      if (now - lastListenFlush >= 5000) {
+        const delta = Math.min(10, (now - lastListenFlush) / 1000);
+        lastListenFlush = now;
+        if (delta > 0 && !a.paused) useLibrary.getState().registerListen(delta);
+      }
     });
     a.addEventListener("durationchange", () => {
       if (Number.isFinite(a.duration)) set({ duration: a.duration });
@@ -209,7 +233,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     return track;
   };
 
-  const startCurrent = (track: Track) => {
+  const startCurrent = (track: Track, seekTo = 0) => {
     const a = audioOf();
     if (!a) return;
     set({ current: track, progress: 0, duration: track.duration || 0, error: null });
@@ -235,6 +259,20 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       if (usePlayer.getState().current?.id !== track.id) return;
       if (playable.duration) set({ duration: playable.duration });
       a.volume = get().volume;
+
+      // room sync: jump to the authoritative position once metadata is ready
+      if (seekTo > 0) {
+        const applySeek = () => {
+          try {
+            a.currentTime = seekTo;
+          } catch {
+            // not seekable (live) — ignore
+          }
+        };
+        if (a.readyState >= 1) applySeek();
+        else a.addEventListener("loadedmetadata", applySeek, { once: true });
+      }
+
       void a.play().catch(() => {
         // autoplay rejection — wait for user gesture; keep track loaded
         set({ isPlaying: false });
@@ -254,6 +292,11 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     shuffle: false,
     expanded: false,
     error: null,
+    roomCode: null,
+    roomOpen: false,
+    roomSend: null,
+    sleepStopAt: null,
+    sleepStartAt: null,
 
     playTrack: (track, queue) => {
       haptic("light");
@@ -269,6 +312,11 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       haptic("light");
       set({ queue, index });
       startCurrent(track);
+    },
+
+    playRoomTrack: (track, position, queue, index) => {
+      set({ queue, index });
+      startCurrent(track, position);
     },
 
     extendQueueAfterCurrent: (pool) => {
@@ -316,6 +364,12 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     toggle: () => {
       const a = audioOf();
       const s = get();
+      if (s.roomSend) {
+        haptic("light");
+        // in a room the intent goes to everyone: play or pause the shared track
+        s.roomSend({ type: a && !a.paused ? "pause" : "play", position: a?.currentTime ?? 0 });
+        return;
+      }
       if (!a || !s.current) return;
       haptic("light");
       if (a.paused) {
@@ -327,7 +381,17 @@ export const usePlayer = create<PlayerState>()((set, get) => {
 
     next: (auto = false) => {
       const s = get();
+      if (s.roomSend) {
+        // every client fires "ended" — the server dedupes by fromTrackId
+        if (!auto || s.current) s.roomSend({ type: "next", fromTrackId: s.current?.id });
+        return;
+      }
       if (!s.queue.length) return;
+      // autoplay can be disabled in settings
+      if (auto && !useSettings.getState().autoplay) {
+        set({ isPlaying: false });
+        return;
+      }
 
       if (!auto && s.shuffle) {
         let rnd = s.index;
@@ -358,6 +422,10 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     prev: () => {
       const s = get();
       const a = audioOf();
+      if (s.roomSend) {
+        s.roomSend({ type: "prev" });
+        return;
+      }
       if (a && a.currentTime > 4) {
         a.currentTime = 0;
         return;
@@ -374,6 +442,12 @@ export const usePlayer = create<PlayerState>()((set, get) => {
 
     seek: (seconds) => {
       const a = audioOf();
+      const s = get();
+      if (s.roomSend) {
+        s.roomSend({ type: "seek", position: seconds });
+        set({ progress: seconds });
+        return;
+      }
       if (!a || !Number.isFinite(seconds)) return;
       a.currentTime = seconds;
       set({ progress: seconds });
@@ -393,5 +467,11 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     setDuration: (seconds) => set({ duration: seconds }),
     setPlaying: (playing) => set({ isPlaying: playing }),
     setError: (message) => set({ error: message }),
+    setRoomControl: (code, send) => set({ roomCode: code, roomSend: send }),
+    setRoomOpen: (open) => set({ roomOpen: open }),
+    setSleepStop: (minutes) =>
+      set({ sleepStopAt: minutes ? Date.now() + minutes * 60_000 : null }),
+    setSleepStart: (minutes) =>
+      set({ sleepStartAt: minutes ? Date.now() + minutes * 60_000 : null }),
   };
 });

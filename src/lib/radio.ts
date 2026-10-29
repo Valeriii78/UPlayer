@@ -183,3 +183,75 @@ export async function radioTop(limit = 12): Promise<RadioStation[]> {
   cacheSet(key, value);
   return value;
 }
+
+// --- Countries -----------------------------------------------------------------
+
+interface RawCountry {
+  name?: string;
+  iso_3166_1?: string;
+  stationcount?: number;
+}
+
+export interface RadioCountry {
+  code: string;
+  name: string;
+  stationcount: number;
+}
+
+const countryStore = globalThis as unknown as { __volnaCountries?: { at: number; value: RadioCountry[] } | null };
+
+/** Countries with the most playable stations, for the radio country filter. */
+export async function radioCountries(): Promise<RadioCountry[]> {
+  const hit = countryStore.__volnaCountries;
+  if (hit && Date.now() - hit.at < TTL) return hit.value;
+
+  let raw: RawCountry[] = [];
+  for (const mirror of MIRRORS) {
+    try {
+      const res = await fetch(`${mirror}/json/countries`, {
+        signal: AbortSignal.timeout(5000),
+        cache: "no-store",
+        headers: { Accept: "application/json", "User-Agent": "VOLNA-FreeMusic/1.0 (music mini app proxy)" },
+      });
+      if (res.ok) {
+        raw = (await res.json()) as RawCountry[];
+        break;
+      }
+    } catch {
+      // try the next mirror
+    }
+  }
+
+  const value = raw
+    .filter((c) => c.iso_3166_1 && c.name && (c.stationcount ?? 0) > 0)
+    .sort((a, b) => (b.stationcount ?? 0) - (a.stationcount ?? 0))
+    .slice(0, 60)
+    .map((c) => ({ code: c.iso_3166_1!, name: c.name!, stationcount: c.stationcount ?? 0 }));
+
+  countryStore.__volnaCountries = { at: Date.now(), value };
+  return value;
+}
+
+/** Stations of one country, most popular first. */
+export async function radioByCountry(code: string, limit = 60): Promise<RadioStation[]> {
+  const safeLimit = Math.min(Math.max(limit, 1), 60);
+  const upper = code.toUpperCase().slice(0, 2);
+  const key = JSON.stringify(["country", upper, safeLimit]);
+
+  const cached = cacheGet(key);
+  if (cached) return cached;
+
+  const raw = await rbGet(`/json/stations/bycountrycodeexact/${upper}`, {
+    ...BASE_PARAMS,
+    limit: String(Math.min(safeLimit * 4, 200)),
+    order: "clickcount",
+    reverse: "true",
+  });
+  const value = raw
+    .map(normalize)
+    .filter((s): s is RadioStation => s !== null)
+    .slice(0, safeLimit);
+
+  cacheSet(key, value);
+  return value;
+}

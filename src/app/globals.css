@@ -140,3 +140,18 @@
     z-index: 0;
   }
 }
+
+/* ---------------------------------------------------------------
+   Light theme — the whole dark UI is inverted, artwork is flipped
+   back with a counter-filter (cheap but consistent light mode).
+   --------------------------------------------------------------- */
+.theme-light {
+  filter: invert(0.93) hue-rotate(180deg);
+  background: #f4f2f8;
+}
+.theme-light img,
+.theme-light video,
+.theme-light canvas,
+.theme-light svg [data-keep-colors] {
+  filter: invert(0.93) hue-rotate(180deg);
+}

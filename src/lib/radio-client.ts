@@ -1,5 +1,5 @@
 import { Track } from "@/lib/types";
-import type { RadioStation } from "@/lib/radio";
+import type { RadioCountry, RadioStation } from "@/lib/radio";
 
 /** Client-side access to the Radio Browser source via our /api/radio proxy. */
 
@@ -66,5 +66,17 @@ export async function topStations(limit = 12): Promise<Track[]> {
 /** Stations that share a tag — powers "похожий микс" for radio. */
 export async function stationsByTag(tag: string, limit = 25): Promise<Track[]> {
   const data = await getJson<{ stations: RadioStation[] }>("/api/radio/search", { tag, limit });
+  return normalizeStations(data.stations ?? []);
+}
+
+/** Countries with the most stations, for the country filter. */
+export async function radioCountries(): Promise<RadioCountry[]> {
+  const data = await getJson<{ countries: RadioCountry[] }>("/api/radio/countries");
+  return data.countries ?? [];
+}
+
+/** Stations of one country, most popular first. */
+export async function stationsByCountry(code: string, limit = 60): Promise<Track[]> {
+  const data = await getJson<{ stations: RadioStation[] }>("/api/radio/country", { code, limit });
   return normalizeStations(data.stations ?? []);
 }

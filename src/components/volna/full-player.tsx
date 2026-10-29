@@ -12,11 +12,14 @@ import {
   Pause,
   Play,
   Repeat,
+  Share2,
   Shuffle,
   SkipBack,
   SkipForward,
   Sparkles,
+  Timer as TimerIcon,
   User,
+  Users,
   Volume2,
   X,
 } from "lucide-react";
@@ -28,6 +31,8 @@ import { startArtistRadio, startSimilarMix } from "@/lib/mix";
 import { formatDuration } from "@/lib/format";
 import { genreLabel } from "@/lib/audius-client";
 import { Artwork } from "@/components/volna/artwork";
+import { TimerCard } from "@/components/volna/timer-card";
+import { useT } from "@/lib/i18n";
 import { Slider } from "@/components/ui/slider";
 import { haptic } from "@/lib/telegram";
 import { cn } from "@/lib/utils";
@@ -57,7 +62,12 @@ export function FullPlayer() {
   const toggleLike = useLibrary((s) => s.toggleLike);
 
   const [queueOpen, setQueueOpen] = useState(false);
+  const [timerOpen, setTimerOpen] = useState(false);
   const [mixBusy, setMixBusy] = useState<"radio" | "similar" | null>(null);
+  const t = useT();
+
+  const setRoomOpen = usePlayer((s) => s.setRoomOpen);
+  const registerMix = useLibrary((s) => s.registerMix);
 
   const isRadio = current?.source === "radio";
   const hasAuthorRadio = !isRadio && current?.source !== "deezer";
@@ -69,12 +79,33 @@ export function FullPlayer() {
 
   const pct = duration > 0 ? (progress / duration) * 100 : 0;
 
+  const shareCurrent = async () => {
+    if (!current) return;
+    const url = current.permalink ?? (typeof window !== "undefined" ? window.location.origin : "");
+    const text = `${current.title} — ${current.artist} · ${t("share_text")}`;
+    try {
+      if (typeof navigator !== "undefined" && navigator.share) {
+        await navigator.share({ title: current.title, text, url });
+        return;
+      }
+    } catch {
+      return; // canceled
+    }
+    try {
+      await navigator.clipboard.writeText(`${text} ${url}`);
+      toast.success(t("share_copied"));
+    } catch {
+      // clipboard unavailable
+    }
+  };
+
   const launchRadio = async () => {
     if (!current || mixBusy) return;
     haptic("light");
     setMixBusy("radio");
     try {
       const ok = await startArtistRadio(current);
+      registerMix();
       if (ok) {
         toast.success(`Радио автора: ${current.artist}`, { description: "Играем лучшие треки этого автора" });
       } else {
@@ -93,6 +124,7 @@ export function FullPlayer() {
     setMixBusy("similar");
     try {
       const ok = await startSimilarMix(current);
+      registerMix();
       if (ok) {
         toast.success(isRadio ? "Похожие станции добавлены" : "Похожий микс собран", {
           description: isRadio
@@ -231,6 +263,49 @@ export function FullPlayer() {
                 />
               </div>
 
+              {/* share / listen together / sleep timer */}
+              <div className="mt-2 flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  title={t("listen_together")}
+                  aria-label={t("listen_together")}
+                  onClick={() => {
+                    haptic("light");
+                    setRoomOpen(true);
+                  }}
+                  className="flex h-9 items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.05] px-3.5 text-[12px] font-medium text-white/70 transition-all hover:bg-white/[0.1] hover:text-white active:scale-95"
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  {t("listen_together")}
+                </button>
+                <button
+                  type="button"
+                  title={t("sleep_timer")}
+                  aria-label={t("sleep_timer")}
+                  onClick={() => {
+                    haptic("light");
+                    setTimerOpen(true);
+                  }}
+                  className="flex h-9 items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.05] px-3.5 text-[12px] font-medium text-white/70 transition-all hover:bg-white/[0.1] hover:text-white active:scale-95"
+                >
+                  <TimerIcon className="h-3.5 w-3.5" />
+                  {t("sleep_timer")}
+                </button>
+                <button
+                  type="button"
+                  title={t("act_share")}
+                  aria-label={t("act_share")}
+                  onClick={() => {
+                    haptic("light");
+                    void shareCurrent();
+                  }}
+                  className="flex h-9 items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.05] px-3.5 text-[12px] font-medium text-white/70 transition-all hover:bg-white/[0.1] hover:text-white active:scale-95"
+                >
+                  <Share2 className="h-3.5 w-3.5" />
+                  {t("act_share")}
+                </button>
+              </div>
+
               {/* seek — hidden for live radio, replaced by a LIVE indicator */}
               {isRadio ? (
                 <div
@@ -342,6 +417,43 @@ export function FullPlayer() {
               </div>
             </div>
           </div>
+
+          {/* ------------------------- timer sheet ------------------------- */}
+          <AnimatePresence>
+            {timerOpen && (
+              <>
+                <motion.button
+                  key="timer-backdrop"
+                  type="button"
+                  aria-label="Закрыть"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  onClick={() => setTimerOpen(false)}
+                  className="absolute inset-0 z-50 cursor-default bg-black/60"
+                />
+                <motion.div
+                  key="timer-sheet"
+                  role="dialog"
+                  aria-label={t("sleep_timer")}
+                  initial={{ y: "100%" }}
+                  animate={{ y: 0 }}
+                  exit={{ y: "100%" }}
+                  transition={{ type: "spring", damping: 30, stiffness: 320 }}
+                  className="absolute inset-x-0 bottom-0 z-[51] mx-auto max-w-[520px] rounded-t-3xl border-t border-white/[0.08] bg-[#15131C] p-4 pb-[max(16px,env(safe-area-inset-bottom))]"
+                >
+                  <TimerCard compact />
+                  <button
+                    type="button"
+                    onClick={() => setTimerOpen(false)}
+                    className="mt-3 h-11 w-full rounded-2xl bg-white text-[14.5px] font-semibold text-black"
+                  >
+                    {t("settings_done")}
+                  </button>
+                </motion.div>
+              </>
+            )}
+          </AnimatePresence>
 
           {/* ------------------------- queue sheet ------------------------- */}
           <AnimatePresence>

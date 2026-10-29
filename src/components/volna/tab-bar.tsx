@@ -1,15 +1,28 @@
 "use client";
 
-import { Home, Search, Radio } from "lucide-react";
+import { Home, Radio, Search, User, Waves } from "lucide-react";
+import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-export type TabId = "home" | "search" | "wave";
+export type TabId = "home" | "search" | "wave" | "radio" | "profile";
 
-const TABS: Array<{ id: TabId; label: string; icon: typeof Home }> = [
-  { id: "home", label: "Главная", icon: Home },
-  { id: "search", label: "Поиск", icon: Search },
-  { id: "wave", label: "Волна", icon: Radio },
-];
+const TAB_ICONS: Record<TabId, typeof Home> = {
+  home: Home,
+  search: Search,
+  wave: Waves,
+  radio: Radio,
+  profile: User,
+};
+
+const LABEL_KEYS: Record<TabId, string> = {
+  home: "tab_home",
+  search: "tab_search",
+  wave: "tab_wave",
+  radio: "tab_radio",
+  profile: "tab_profile",
+};
+
+const TAB_ORDER: TabId[] = ["home", "search", "wave", "radio", "profile"];
 
 interface TabBarProps {
   active: TabId;
@@ -19,6 +32,7 @@ interface TabBarProps {
 }
 
 export function TabBar({ active, onChange, className }: TabBarProps) {
+  const t = useT();
   return (
     <nav
       aria-label="Основная навигация"
@@ -28,8 +42,9 @@ export function TabBar({ active, onChange, className }: TabBarProps) {
         className
       )}
     >
-      <div className="mx-auto grid max-w-[520px] grid-cols-3">
-        {TABS.map(({ id, label, icon: Icon }) => {
+      <div className="mx-auto grid max-w-[520px] grid-cols-5">
+        {TAB_ORDER.map((id) => {
+          const Icon = TAB_ICONS[id];
           const isActive = active === id;
           return (
             <button
@@ -37,25 +52,25 @@ export function TabBar({ active, onChange, className }: TabBarProps) {
               type="button"
               aria-current={isActive ? "page" : undefined}
               onClick={() => onChange(id)}
-              className="relative flex min-h-[56px] flex-col items-center justify-center gap-1 px-2 py-2 focus-visible:outline-none"
+              className="relative flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 py-2 focus-visible:outline-none"
             >
               {isActive && (
-                <span className="absolute top-0 h-[2px] w-10 rounded-full bg-gradient-to-r from-violet-500 to-blue-500 shadow-[0_0_12px_rgba(139,92,246,0.8)]" />
+                <span className="absolute top-0 h-[2px] w-8 rounded-full bg-gradient-to-r from-violet-500 to-blue-500 shadow-[0_0_12px_rgba(139,92,246,0.8)]" />
               )}
               <Icon
                 className={cn(
-                  "h-[22px] w-[22px] transition-colors",
+                  "h-[21px] w-[21px] transition-colors",
                   isActive ? "text-violet-400" : "text-white/40"
                 )}
                 strokeWidth={isActive ? 2.2 : 1.8}
               />
               <span
                 className={cn(
-                  "text-[10.5px] font-medium tracking-wide transition-colors",
+                  "text-[10px] font-medium tracking-wide transition-colors",
                   isActive ? "text-white" : "text-white/40"
                 )}
               >
-                {label}
+                {t(LABEL_KEYS[id])}
               </span>
             </button>
           );

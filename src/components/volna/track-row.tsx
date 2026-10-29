@@ -1,13 +1,25 @@
 "use client";
 
-import { memo } from "react";
-import { Heart, Pause, Play } from "lucide-react";
-import { Track } from "@/lib/types";
+import { memo, useState } from "react";
+import {
+  Archive,
+  AudioLines,
+  Cloud,
+  Disc3,
+  Heart,
+  MoreHorizontal,
+  Pause,
+  Play,
+  Radio,
+  Youtube,
+} from "lucide-react";
+import { SOURCE_LABELS, Track, TrackSource } from "@/lib/types";
 import { usePlayer } from "@/lib/store/player";
 import { useLibrary } from "@/lib/store/library";
 import { formatCount, formatDuration } from "@/lib/format";
 import { genreLabel } from "@/lib/audius-client";
 import { Artwork } from "@/components/volna/artwork";
+import { TrackSheet } from "@/components/volna/track-sheet";
 import { haptic } from "@/lib/telegram";
 import { cn } from "@/lib/utils";
 
@@ -18,6 +30,16 @@ interface TrackRowProps {
   highlight?: boolean;
 }
 
+/** Compact source badge under non-Audius tracks — as in the original bot. */
+const SOURCE_BADGES: Record<Exclude<TrackSource, "audius">, { icon: typeof Archive; label: string }> = {
+  archive: { icon: Archive, label: SOURCE_LABELS.archive },
+  radio: { icon: Radio, label: SOURCE_LABELS.radio },
+  jamendo: { icon: AudioLines, label: SOURCE_LABELS.jamendo },
+  soundcloud: { icon: Cloud, label: SOURCE_LABELS.soundcloud },
+  deezer: { icon: Disc3, label: SOURCE_LABELS.deezer },
+  youtube: { icon: Youtube, label: SOURCE_LABELS.youtube },
+};
+
 function TrackRowImpl({ track, queue, rank, highlight = false }: TrackRowProps) {
   const current = usePlayer((s) => s.current);
   const isPlaying = usePlayer((s) => s.isPlaying);
@@ -26,6 +48,8 @@ function TrackRowImpl({ track, queue, rank, highlight = false }: TrackRowProps) 
 
   const liked = useLibrary((s) => Boolean(s.likeIds[track.id]));
   const toggleLike = useLibrary((s) => s.toggleLike);
+
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   const isCurrent = current?.id === track.id;
   const playing = isCurrent && isPlaying;
@@ -96,10 +120,23 @@ function TrackRowImpl({ track, queue, rank, highlight = false }: TrackRowProps) 
           {track.artist}
           {track.genre && !track.live ? ` · ${genreLabel(track.genre)}` : ""}
         </p>
-        {track.previewOnly && (
-          <span className="mt-0.5 inline-flex items-center rounded-full bg-white/[0.06] px-1.5 py-[1px] text-[9.5px] font-semibold uppercase tracking-wider text-white/40">
-            превью 30 с
-          </span>
+        {(track.source !== "audius" || track.previewOnly) && (
+          <div className="mt-1 flex flex-wrap items-center gap-1">
+            {track.source !== "audius" && (() => {
+              const badge = SOURCE_BADGES[track.source];
+              return (
+                <span className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-1.5 py-[1px] text-[9.5px] font-semibold uppercase tracking-wider text-white/40">
+                  <badge.icon className="h-2.5 w-2.5" />
+                  {badge.label}
+                </span>
+              );
+            })()}
+            {track.previewOnly && (
+              <span className="inline-flex items-center rounded-full bg-white/[0.06] px-1.5 py-[1px] text-[9.5px] font-semibold uppercase tracking-wider text-white/40">
+                превью 30 с
+              </span>
+            )}
+          </div>
         )}
       </div>
 
@@ -122,6 +159,19 @@ function TrackRowImpl({ track, queue, rank, highlight = false }: TrackRowProps) 
         />
       </button>
 
+      <button
+        type="button"
+        aria-label="Действия с треком"
+        onClick={(e) => {
+          e.stopPropagation();
+          haptic("light");
+          setSheetOpen(true);
+        }}
+        className="shrink-0 p-2 -mr-1 text-white/30 transition-colors hover:text-white/80 focus-visible:outline-none"
+      >
+        <MoreHorizontal className="h-[18px] w-[18px]" />
+      </button>
+
       <div className="hidden sm:flex shrink-0 w-14 flex-col items-end text-[11px] text-white/30 tabular-nums">
         <span>{track.live ? "LIVE" : formatDuration(track.duration)}</span>
         <span>{formatCount(track.playCount)} ▶</span>
@@ -129,6 +179,8 @@ function TrackRowImpl({ track, queue, rank, highlight = false }: TrackRowProps) 
       <span className="sm:hidden shrink-0 text-[11px] text-white/30 tabular-nums w-10 text-right">
         {track.live ? "LIVE" : formatDuration(track.duration)}
       </span>
+
+      <TrackSheet track={track} queue={queue} open={sheetOpen} onClose={() => setSheetOpen(false)} />
     </div>
   );
 }

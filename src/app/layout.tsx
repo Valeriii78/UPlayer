@@ -17,14 +17,21 @@ const unbounded = Unbounded({
 export const metadata: Metadata = {
   title: "ВОЛНА — бесплатная музыка в Telegram",
   description:
-    "Музыка в Telegram: поиск, плеер, «Моя волна», чарты. Бесплатный аналог VOLNA FREE MUSIC на легальном каталоге Audius.",
-  keywords: ["музыка", "telegram mini app", "audius", "волна", "плеер", "бесплатная музыка"],
+    "Музыка в Telegram: поиск по всем источникам, плеер, «Моя волна», чарты, радио и релакс-звуки. Бесплатный аналог VOLNA FREE MUSIC.",
+  keywords: ["музыка", "telegram mini app", "волна", "плеер", "бесплатная музыка", "радио"],
+  manifest: "/manifest.webmanifest",
   icons: {
-    icon: "/logo.svg",
+    icon: "/icon-192.png",
+    apple: "/apple-touch-icon.png",
+  },
+  appleWebApp: {
+    capable: true,
+    title: "ВОЛНА",
+    statusBarStyle: "black-translucent",
   },
   openGraph: {
     title: "ВОЛНА — бесплатная музыка",
-    description: "Поиск, чарты и адаптивная «Моя волна» прямо внутри Telegram.",
+    description: "Поиск, чарты, радио и адаптивная «Моя волна» прямо внутри Telegram.",
     type: "website",
   },
 };

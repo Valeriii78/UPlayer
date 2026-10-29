@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { radioSearch, radioTop } from "@/lib/radio";
+import { radioByCountry, radioCountries, radioSearch, radioTop } from "@/lib/radio";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +32,25 @@ export async function GET(
 
     if (head === "top") {
       const stations = await radioTop(Number(sp.get("limit") ?? 12));
+      return NextResponse.json(
+        { stations },
+        { headers: { "Cache-Control": "public, max-age=300, stale-while-revalidate=1800" } }
+      );
+    }
+
+    if (head === "countries") {
+      const countries = await radioCountries();
+      return NextResponse.json(
+        { countries },
+        { headers: { "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400" } }
+      );
+    }
+
+    if (head === "country") {
+      const stations = await radioByCountry(
+        sp.get("code") ?? "",
+        Number(sp.get("limit") ?? 60)
+      );
       return NextResponse.json(
         { stations },
         { headers: { "Cache-Control": "public, max-age=300, stale-while-revalidate=1800" } }

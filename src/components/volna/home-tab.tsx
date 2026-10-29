@@ -10,19 +10,18 @@ import { Artwork } from "@/components/volna/artwork";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePlayer } from "@/lib/store/player";
 import { haptic } from "@/lib/telegram";
+import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 type TimeRange = "week" | "month" | "year";
 
-const TIME_LABELS: Record<TimeRange, string> = {
-  week: "Неделя",
-  month: "Месяц",
-  year: "Год",
-};
+const TIME_KEYS = ["period_week", "period_month", "period_year"] as const;
+const TIME_RANGES: TimeRange[] = ["week", "month", "year"];
 
 const CHIP_GENRES = AUDIUS_GENRES.slice(0, 12);
 
 export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
+  const t = useT();
   const [time, setTime] = useState<TimeRange>("week");
   const [genre, setGenre] = useState<string | null>(null);
   const [tracks, setTracks] = useState<Track[]>([]);
@@ -43,13 +42,13 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
       ]);
       setTracks(chart);
       setFresh(underground);
-      if (chart.length === 0) setError("Здесь пока пусто — попробуйте другой жанр");
+      if (chart.length === 0) setError(t("empty_chart"));
     } catch {
-      setError("Не удалось загрузить чарты. Проверьте соединение и попробуйте снова.");
+      setError(t("load_failed"));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void load(time, genre);
@@ -109,13 +108,13 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
           <div className="relative flex items-start justify-between gap-4">
             <div>
               <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/75">
-                <Sparkles className="h-3.5 w-3.5" /> адаптивный поток
+                <Sparkles className="h-3.5 w-3.5" /> {t("hero_kicker")}
               </p>
               <h2 className="font-display mt-2 text-[26px] font-bold leading-none text-white">
-                Моя волна
+                {t("hero_title")}
               </h2>
               <p className="mt-2 max-w-[220px] text-[13px] leading-snug text-white/80">
-                Бесконечный поток музыки, который подстраивается под ваши лайки
+                {t("hero_sub")}
               </p>
             </div>
             <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white text-black shadow-lg">
@@ -129,23 +128,23 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
       <section aria-label="Период чарта" className="flex items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-[17px] font-semibold text-white">
           <Flame className="h-5 w-5 text-violet-400" />
-          Чарт
+          {t("chart")}
         </h2>
         <div className="flex rounded-full border border-white/10 bg-white/[0.04] p-0.5">
-          {(Object.keys(TIME_LABELS) as TimeRange[]).map((t) => (
+          {TIME_RANGES.map((tr, i) => (
             <button
-              key={t}
+              key={tr}
               type="button"
               onClick={() => {
                 haptic("light");
-                setTime(t);
+                setTime(tr);
               }}
               className={cn(
                 "rounded-full px-3 py-1.5 text-[12px] font-medium transition-colors",
-                time === t ? "bg-white text-black" : "text-white/50 hover:text-white/80"
+                time === tr ? "bg-white text-black" : "text-white/50 hover:text-white/80"
               )}
             >
-              {TIME_LABELS[t]}
+              {t(TIME_KEYS[i])}
             </button>
           ))}
         </div>
@@ -183,7 +182,7 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
               onClick={() => void load(time, genre)}
               className="flex items-center gap-2 rounded-full bg-white/[0.08] px-4 py-2 text-[13px] font-medium text-white transition-colors hover:bg-white/[0.14]"
             >
-              <RefreshCcw className="h-4 w-4" /> Обновить
+              <RefreshCcw className="h-4 w-4" /> {t("refresh")}
             </button>
           </div>
         ) : (
@@ -206,7 +205,7 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
         <section aria-label="Новинки">
           <h2 className="mb-3 flex items-center gap-2 text-[17px] font-semibold text-white">
             <Sparkles className="h-5 w-5 text-blue-400" />
-            Новинки · андеграунд
+            {t("home_new")}
           </h2>
           <div className="scrollbar-none -mx-4 flex gap-3 overflow-x-auto px-4 pb-2">
             {fresh.map((track) => (
@@ -240,7 +239,7 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
         <section aria-label="Радио в эфире">
           <h2 className="mb-3 flex items-center gap-2 text-[17px] font-semibold text-white">
             <RadioTower className="h-5 w-5 text-emerald-400" />
-            Радио в эфире
+            {t("home_radio")}
           </h2>
           <div className="scrollbar-none -mx-4 flex gap-3 overflow-x-auto px-4 pb-2">
             {stations.map((station) => (

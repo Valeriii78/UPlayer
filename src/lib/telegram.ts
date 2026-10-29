@@ -9,11 +9,24 @@ interface TelegramWebApp {
   setBackgroundColor?(color: string): void;
   disableVerticalSwipes?(): void;
   enableClosingConfirmation?(): void;
+  colorScheme?: "dark" | "light";
+  initDataUnsafe?: {
+    user?: {
+      id?: number;
+      first_name?: string;
+      last_name?: string;
+      username?: string;
+      photo_url?: string;
+      language_code?: string;
+    };
+  };
   HapticFeedback?: {
     impactOccurred(style: "light" | "medium" | "heavy" | "rigid" | "soft"): void;
     notificationOccurred(type: "error" | "success" | "warning"): void;
     selectionChanged(): void;
   };
+  openTelegramLink?(url: string): void;
+  openLink?(url: string): void;
 }
 
 declare global {
@@ -53,4 +66,50 @@ export function hapticSuccess(): void {
   } catch {
     // non-fatal
   }
+}
+
+export interface TgUser {
+  id: string;
+  name: string;
+  username: string | null;
+  photoUrl: string | null;
+  langCode: string | null;
+}
+
+/** Profile of the current Telegram user, or null in a plain browser. */
+export function getTgUser(): TgUser | null {
+  if (typeof window === "undefined") return null;
+  const u = window.Telegram?.WebApp?.initDataUnsafe?.user;
+  if (!u) return null;
+  return {
+    id: String(u.id ?? ""),
+    name: [u.first_name, u.last_name].filter(Boolean).join(" ") || "Гость",
+    username: u.username ?? null,
+    photoUrl: u.photo_url ?? null,
+    langCode: u.language_code ?? null,
+  };
+}
+
+export function getTgColorScheme(): "dark" | "light" | null {
+  if (typeof window === "undefined") return null;
+  return window.Telegram?.WebApp?.colorScheme ?? null;
+}
+
+/** Open a link inside Telegram when possible, else a new tab. */
+export function openLink(url: string): void {
+  if (typeof window === "undefined") return;
+  const tg = window.Telegram?.WebApp;
+  try {
+    if (url.startsWith("https://t.me") && tg?.openTelegramLink) {
+      tg.openTelegramLink(url);
+      return;
+    }
+    if (tg?.openLink) {
+      tg.openLink(url);
+      return;
+    }
+  } catch {
+    // fall through
+  }
+  window.open(url, "_blank", "noopener");
 }
