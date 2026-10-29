@@ -1,8 +1,8 @@
 "use client";
 
 import { memo } from "react";
-import { Archive, Heart, Pause, Play } from "lucide-react";
-import { Track } from "@/lib/types";
+import { Archive, AudioLines, Heart, Pause, Play, Radio } from "lucide-react";
+import { Track, TrackSource } from "@/lib/types";
 import { usePlayer } from "@/lib/store/player";
 import { useLibrary } from "@/lib/store/library";
 import { formatCount, formatDuration } from "@/lib/format";
@@ -17,6 +17,13 @@ interface TrackRowProps {
   rank?: number;
   highlight?: boolean;
 }
+
+/** Compact source badge shown for every non-Audius track. */
+const SOURCE_BADGES: Record<Exclude<TrackSource, "audius">, { icon: typeof Archive; label: string }> = {
+  archive: { icon: Archive, label: "Архив" },
+  radio: { icon: Radio, label: "Радио" },
+  jamendo: { icon: AudioLines, label: "Jamendo" },
+};
 
 function TrackRowImpl({ track, queue, rank, highlight = false }: TrackRowProps) {
   const current = usePlayer((s) => s.current);
@@ -94,14 +101,17 @@ function TrackRowImpl({ track, queue, rank, highlight = false }: TrackRowProps) 
         </p>
         <p className="truncate text-[13px] leading-tight text-white/45 mt-0.5">
           {track.artist}
-          {track.genre ? ` · ${genreLabel(track.genre)}` : ""}
+          {track.genre && !track.live ? ` · ${genreLabel(track.genre)}` : ""}
         </p>
-        {track.source === "archive" && (
-          <span className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-1.5 py-[1px] text-[9.5px] font-semibold uppercase tracking-wider text-white/40">
-            <Archive className="h-2.5 w-2.5" />
-            Архив
-          </span>
-        )}
+        {track.source !== "audius" && (() => {
+          const badge = SOURCE_BADGES[track.source];
+          return (
+            <span className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-1.5 py-[1px] text-[9.5px] font-semibold uppercase tracking-wider text-white/40">
+              <badge.icon className="h-2.5 w-2.5" />
+              {badge.label}
+            </span>
+          );
+        })()}
       </div>
 
       <button
@@ -124,11 +134,11 @@ function TrackRowImpl({ track, queue, rank, highlight = false }: TrackRowProps) 
       </button>
 
       <div className="hidden sm:flex shrink-0 w-14 flex-col items-end text-[11px] text-white/30 tabular-nums">
-        <span>{formatDuration(track.duration)}</span>
+        <span>{track.live ? "LIVE" : formatDuration(track.duration)}</span>
         <span>{formatCount(track.playCount)} ▶</span>
       </div>
       <span className="sm:hidden shrink-0 text-[11px] text-white/30 tabular-nums w-10 text-right">
-        {formatDuration(track.duration)}
+        {track.live ? "LIVE" : formatDuration(track.duration)}
       </span>
     </div>
   );

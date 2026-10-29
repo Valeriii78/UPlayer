@@ -58,7 +58,7 @@ export function AppShell() {
                 ВОЛНА
               </h1>
               <p className="mt-1 text-[10.5px] uppercase tracking-[0.22em] text-white/35">
-                free music · audius + archive
+                audius · archive · радио
               </p>
             </div>
           </div>

@@ -1,0 +1,185 @@
+/**
+ * Server-side Radio Browser helper (third legal source, no API key).
+ * Directory of tens of thousands of live radio streams.
+ *   Search : /json/stations/search?name=... | tag=...
+ *   Docs   : https://www.radio-browser.info/
+ *
+ * We only keep streams a plain HTMLAudioElement can play:
+ *  - https (the page itself is https — http would be blocked as mixed content)
+ *  - non-HLS codecs: MP3 / AAC / AAC+ / OGG / FLAC
+ */
+
+const MIRRORS = [
+  "https://de1.api.radio-browser.info",
+  "https://nl1.api.radio-browser.info",
+  "https://at1.api.radio-browser.info",
+  "https://fi1.api.radio-browser.info",
+];
+
+const PLAYABLE_CODECS = new Set(["MP3", "AAC", "AAC+", "OGG", "FLAC", "AAX"]);
+
+const TTL = 10 * 60 * 1000;
+const CACHE_MAX = 400;
+const cache = new Map<string, { value: RadioStation[]; at: number }>();
+
+function cacheGet(key: string): RadioStation[] | undefined {
+  const hit = cache.get(key);
+  if (!hit) return undefined;
+  if (Date.now() - hit.at > TTL) {
+    cache.delete(key);
+    return undefined;
+  }
+  return hit.value;
+}
+
+function cacheSet(key: string, value: RadioStation[]): void {
+  if (cache.size >= CACHE_MAX) cache.clear();
+  cache.set(key, { value, at: Date.now() });
+}
+
+export interface RadioStation {
+  stationuuid: string;
+  name: string;
+  url_resolved: string;
+  favicon: string | null;
+  tag: string | null;
+  country: string;
+  codec: string;
+  bitrate: number;
+  votes: number;
+  clickcount: number;
+}
+
+interface RawStation {
+  stationuuid?: string;
+  name?: string;
+  url_resolved?: string;
+  url?: string;
+  favicon?: string;
+  tags?: string;
+  country?: string;
+  codec?: string;
+  bitrate?: number | string;
+  votes?: number;
+  clickcount?: number;
+  lastcheckok?: number;
+  hls?: number | boolean;
+}
+
+function normalize(raw: RawStation): RadioStation | null {
+  const uuid = raw.stationuuid;
+  const name = (raw.name ?? "").trim();
+  const stream = (raw.url_resolved ?? raw.url ?? "").trim();
+  const codec = (raw.codec ?? "").toUpperCase();
+
+  if (!uuid || !name || !stream.startsWith("https://")) return null;
+  if (raw.hls === 1 || raw.hls === true) return null;
+  if (raw.lastcheckok === 0) return null;
+  if (!PLAYABLE_CODECS.has(codec)) return null;
+
+  const firstTag = (raw.tags ?? "").split(",").map((t) => t.trim()).filter(Boolean)[0] ?? null;
+
+  return {
+    stationuuid: uuid,
+    name,
+    url_resolved: stream,
+    favicon: raw.favicon && raw.favicon.startsWith("https://") ? raw.favicon : null,
+    tag: firstTag,
+    country: (raw.country ?? "").trim() || "Радиостанция",
+    codec,
+    bitrate: typeof raw.bitrate === "number" ? raw.bitrate : 0,
+    votes: typeof raw.votes === "number" ? raw.votes : 0,
+    clickcount: typeof raw.clickcount === "number" ? raw.clickcount : 0,
+  };
+}
+
+async function rbGet(path: string, params: Record<string, string>): Promise<RawStation[]> {
+  // The sandbox network resets many connections to the mirrors, but failures
+  // happen fast (~300ms) — so we aggressively round-robin several passes
+  // over all mirrors plus the official round-robin host until one sticks.
+  const attempts = [...MIRRORS, "https://all.api.radio-browser.info", ...MIRRORS];
+
+  let lastError: unknown = null;
+  for (const mirror of attempts) {
+    try {
+      const url = new URL(path, mirror);
+      for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+
+      const res = await fetch(url.toString(), {
+        signal: AbortSignal.timeout(5000),
+        cache: "no-store",
+        headers: {
+          Accept: "application/json",
+          "User-Agent": "VOLNA-FreeMusic/1.0 (music mini app proxy)",
+        },
+      });
+      if (!res.ok) {
+        lastError = new Error(`status ${res.status}`);
+        continue;
+      }
+      const json = (await res.json()) as RawStation[];
+      if (Array.isArray(json)) return json;
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  throw lastError ?? new Error("Radio Browser unavailable");
+}
+
+const BASE_PARAMS: Record<string, string> = {
+  hidebroken: "true",
+  lastcheckok: "1",
+};
+
+export async function radioSearch(opts: { q?: string; tag?: string; limit?: number }): Promise<RadioStation[]> {
+  const limit = Math.min(Math.max(opts.limit ?? 30, 1), 60);
+  const q = (opts.q ?? "").trim();
+  const tag = (opts.tag ?? "").trim().toLowerCase();
+  const key = JSON.stringify(["search", q, tag, limit]);
+
+  const cached = cacheGet(key);
+  if (cached) return cached;
+
+  // Many stations only serve http streams which are unusable on an https page
+  // (mixed content), so we over-fetch ~4x and keep the https ones.
+  const params: Record<string, string> = {
+    ...BASE_PARAMS,
+    limit: String(Math.min(limit * 4, 200)),
+    order: "votes",
+    reverse: "true",
+  };
+  if (q) params.name = q;
+  if (tag) params.tag = tag;
+  if (!q && !tag) params.order = "clickcount";
+
+  const raw = await rbGet("/json/stations/search", params);
+  const value = raw
+    .map(normalize)
+    .filter((s): s is RadioStation => s !== null)
+    .slice(0, limit);
+
+  cacheSet(key, value);
+  return value;
+}
+
+export async function radioTop(limit = 12): Promise<RadioStation[]> {
+  const safeLimit = Math.min(Math.max(limit, 1), 60);
+  const key = JSON.stringify(["top", safeLimit]);
+
+  const cached = cacheGet(key);
+  if (cached) return cached;
+
+  const raw = await rbGet("/json/stations/search", {
+    ...BASE_PARAMS,
+    limit: String(Math.min(safeLimit * 4, 200)),
+    order: "clickcount",
+    reverse: "true",
+  });
+  const value = raw
+    .map(normalize)
+    .filter((s): s is RadioStation => s !== null)
+    .slice(0, safeLimit);
+
+  cacheSet(key, value);
+  return value;
+}

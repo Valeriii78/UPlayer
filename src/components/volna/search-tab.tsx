@@ -1,23 +1,36 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Search, SearchX } from "lucide-react";
 import { Track, TrackSource } from "@/lib/types";
 import { AUDIUS_GENRES, fetchTrending, searchTracks, genreLabel } from "@/lib/audius-client";
 import { archivePopular, searchArchive } from "@/lib/archive-client";
+import { searchStations, topStations } from "@/lib/radio-client";
+import { jamendoPopular, probeJamendo, searchJamendo } from "@/lib/jamendo-client";
 import { TrackRow } from "@/components/volna/track-row";
 import { Skeleton } from "@/components/ui/skeleton";
 import { haptic } from "@/lib/telegram";
 import { cn } from "@/lib/utils";
 
 const SUGGESTIONS = [...AUDIUS_GENRES.slice(0, 6), "lofi beats", "summer mix"];
+const RADIO_SUGGESTIONS = ["lofi", "rock", "pop", "jazz", "chill", "dance", "techno", "blues"];
 
-const SOURCES: Array<{ id: TrackSource; label: string }> = [
-  { id: "audius", label: "Audius" },
-  { id: "archive", label: "Архив" },
-];
+const FALLBACK_HEADERS: Record<TrackSource, string> = {
+  audius: "Сейчас в топе",
+  archive: "Популярное в архиве",
+  radio: "Популярные станции",
+  jamendo: "Популярно на Jamendo",
+};
+
+const EMPTY_HINTS: Record<TrackSource, string> = {
+  audius: "Попробуйте изменить запрос или проверить раскладку — поиск работает по всему каталогу Audius",
+  archive: "Попробуйте изменить запрос — поиск идёт по свободным коллекциям Internet Archive (netlabels, живые концерты, свободная музыка)",
+  radio: "Поиск идёт по десяткам тысяч радиостанций Radio Browser — попробуйте жанр или город",
+  jamendo: "Поиск идёт по каталогу свободных треков Jamendo (Creative Commons)",
+};
 
 export function SearchTab() {
+  const [jamendoOn, setJamendoOn] = useState(false);
   const [source, setSource] = useState<TrackSource>("audius");
   const [raw, setRaw] = useState("");
   const [query, setQuery] = useState("");
@@ -30,6 +43,27 @@ export function SearchTab() {
   const [notFound, setNotFound] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  // Jamendo activates server-side only when JAMENDO_CLIENT_ID is configured
+  useEffect(() => {
+    let cancelled = false;
+    probeJamendo()
+      .then((on) => !cancelled && setJamendoOn(on))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const SOURCES = useMemo<Array<{ id: TrackSource; label: string }>>(() => {
+    const base: Array<{ id: TrackSource; label: string }> = [
+      { id: "audius", label: "Audius" },
+      { id: "archive", label: "Архив" },
+      { id: "radio", label: "Радио" },
+    ];
+    if (jamendoOn) base.push({ id: "jamendo", label: "Jamendo" });
+    return base;
+  }, [jamendoOn]);
 
   // debounce raw -> run the search inside a timer callback (no sync setState in effects)
   useEffect(() => {
@@ -47,7 +81,14 @@ export function SearchTab() {
       abortRef.current = controller;
 
       setLoading(true);
-      const request = source === "archive" ? searchArchive(q, 40) : searchTracks(q, 40);
+      const request =
+        source === "archive"
+          ? searchArchive(q, 40)
+          : source === "radio"
+            ? searchStations(q, 30)
+            : source === "jamendo"
+              ? searchJamendo(q, 30)
+              : searchTracks(q, 40);
       request
         .then((tracks) => {
           if (controller.signal.aborted) return;
@@ -69,7 +110,14 @@ export function SearchTab() {
   // load source-specific suggestions (shown when input is empty)
   useEffect(() => {
     let cancelled = false;
-    const request = source === "archive" ? archivePopular(12) : fetchTrending({ limit: 10 });
+    const request =
+      source === "archive"
+        ? archivePopular(12)
+        : source === "radio"
+          ? topStations(12)
+          : source === "jamendo"
+            ? jamendoPopular(12)
+            : fetchTrending({ limit: 10 });
     request
       .then((tracks) => !cancelled && setFallback({ source, tracks }))
       .catch(() => undefined);
@@ -79,13 +127,16 @@ export function SearchTab() {
   }, [source]);
 
   const showSuggestions = !query;
+  const suggestions = source === "radio" ? RADIO_SUGGESTIONS : SUGGESTIONS;
 
   return (
     <div className="space-y-5 px-4 pb-4">
       {/* source switcher */}
-      <div className="flex items-center gap-3">
-        <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/35">Источник</span>
-        <div className="flex flex-1 rounded-full border border-white/10 bg-white/[0.04] p-0.5" role="tablist" aria-label="Источник музыки">
+      <div className="space-y-2">
+        <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-white/35">
+          Источник
+        </span>
+        <div className="scrollbar-none -mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5" role="tablist" aria-label="Источник музыки">
           {SOURCES.map((s) => (
             <button
               key={s.id}
@@ -97,8 +148,8 @@ export function SearchTab() {
                 setSource(s.id);
               }}
               className={cn(
-                "h-8 flex-1 rounded-full text-[12.5px] font-medium transition-colors",
-                source === s.id ? "bg-white text-black" : "text-white/50 hover:text-white/85"
+                "h-8 shrink-0 rounded-full px-4 text-[12.5px] font-medium transition-colors",
+                source === s.id ? "bg-white text-black" : "border border-white/10 bg-white/[0.04] text-white/50 hover:text-white/85"
               )}
             >
               {s.label}
@@ -115,7 +166,7 @@ export function SearchTab() {
           inputMode="search"
           value={raw}
           onChange={(e) => setRaw(e.target.value)}
-          placeholder="Трек, артист или жанр…"
+          placeholder={source === "radio" ? "Станция, жанр или город…" : "Трек, артист или жанр…"}
           aria-label="Поиск музыки"
           className={cn(
             "h-12 w-full rounded-2xl border border-white/[0.08] bg-white/[0.05] pl-11 pr-11 text-[15px] text-white",
@@ -135,7 +186,7 @@ export function SearchTab() {
               Популярные запросы
             </h3>
             <div className="flex flex-wrap gap-2">
-              {SUGGESTIONS.map((s) => (
+              {suggestions.map((s) => (
                 <button
                   key={s}
                   type="button"
@@ -145,7 +196,7 @@ export function SearchTab() {
                   }}
                   className="rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-[12.5px] text-white/60 transition-colors hover:text-white"
                 >
-                  {AUDIUS_GENRES.includes(s as (typeof AUDIUS_GENRES)[number])
+                  {source !== "radio" && AUDIUS_GENRES.includes(s as (typeof AUDIUS_GENRES)[number])
                     ? genreLabel(s)
                     : s}
                 </button>
@@ -155,7 +206,7 @@ export function SearchTab() {
 
           <section aria-label="Сейчас слушают">
             <h3 className="mb-2 text-[13px] font-semibold uppercase tracking-wider text-white/40">
-              {source === "audius" ? "Сейчас в топе" : "Популярное в архиве"}
+              {FALLBACK_HEADERS[source]}
             </h3>
             {fallback.source === source && fallback.tracks.length > 0 ? (
               <div className="space-y-0.5">
@@ -184,11 +235,7 @@ export function SearchTab() {
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-white/[0.06] bg-white/[0.03] px-6 py-12 text-center">
           <SearchX className="h-8 w-8 text-white/25" />
           <p className="text-[15px] font-medium text-white/70">Ничего не найдено</p>
-          <p className="max-w-[280px] text-[13px] leading-snug text-white/40">
-            {source === "audius"
-              ? "Попробуйте изменить запрос или проверить раскладку — поиск работает по всему каталогу Audius"
-              : "Попробуйте изменить запрос — поиск идёт по свободным коллекциям Internet Archive (netlabels, живые концерты, свободная музыка)"}
-          </p>
+          <p className="max-w-[280px] text-[13px] leading-snug text-white/40">{EMPTY_HINTS[source]}</p>
         </div>
       )}
 

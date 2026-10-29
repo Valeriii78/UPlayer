@@ -1,6 +1,14 @@
 /** Normalized application types shared across the client. */
 
-export type TrackSource = "audius" | "archive";
+export type TrackSource = "audius" | "archive" | "radio" | "jamendo";
+
+/** Human-readable source labels (Russian) used across UI badges. */
+export const SOURCE_LABELS: Record<TrackSource, string> = {
+  audius: "Audius",
+  archive: "Архив",
+  radio: "Радио",
+  jamendo: "Jamendo",
+};
 
 export interface Track {
   id: string;
@@ -22,6 +30,8 @@ export interface Track {
   createdAt: string | null;
   streamUrl: string;
   permalink: string | null;
+  /** live streams (radio) have no duration and cannot be seeked */
+  live?: boolean;
 }
 
 export interface RawAudiusUser {

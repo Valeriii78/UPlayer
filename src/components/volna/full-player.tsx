@@ -21,7 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Track } from "@/lib/types";
+import { SOURCE_LABELS, Track } from "@/lib/types";
 import { usePlayer } from "@/lib/store/player";
 import { useLibrary } from "@/lib/store/library";
 import { startArtistRadio, startSimilarMix } from "@/lib/mix";
@@ -59,6 +59,16 @@ export function FullPlayer() {
   const [queueOpen, setQueueOpen] = useState(false);
   const [mixBusy, setMixBusy] = useState<"radio" | "similar" | null>(null);
 
+  const isRadio = current?.source === "radio";
+  const isJamendo = current?.source === "jamendo";
+  const headerLabel = isRadio
+    ? "Волна · прямой эфир"
+    : current?.source === "archive"
+      ? "Волна · Internet Archive"
+      : isJamendo
+        ? "Волна · Jamendo"
+        : "Волна · сейчас играет";
+
   const pct = duration > 0 ? (progress / duration) * 100 : 0;
 
   const launchRadio = async () => {
@@ -86,9 +96,13 @@ export function FullPlayer() {
     try {
       const ok = await startSimilarMix(current);
       if (ok) {
-        toast.success("Похожий микс собран", { description: "Текущий трек продолжит играть, дальше — похожее" });
+        toast.success(isRadio ? "Похожие станции добавлены" : "Похожий микс собран", {
+          description: isRadio
+            ? "Текущая станция продолжит играть, дальше — похожие"
+            : "Текущий трек продолжит играть, дальше — похожее",
+        });
       } else {
-        toast.error("Не удалось найти похожие треки");
+        toast.error(isRadio ? "Не удалось найти похожие станции" : "Не удалось найти похожие треки");
       }
     } catch {
       toast.error("Не удалось собрать микс — проверьте соединение");
@@ -133,7 +147,7 @@ export function FullPlayer() {
                 <ChevronDown className="h-6 w-6" />
               </button>
               <p className="max-w-[45%] truncate text-[11px] font-semibold uppercase tracking-[0.2em] text-white/35">
-                {current.source === "archive" ? "Волна · Internet Archive" : "Волна · сейчас играет"}
+                {headerLabel}
               </p>
               {current.genre ? (
                 <span className="max-w-[120px] truncate rounded-full bg-white/[0.07] px-2.5 py-1 text-[11px] font-medium text-white/60">
@@ -187,19 +201,25 @@ export function FullPlayer() {
               </div>
 
               {/* in-playback mixes: author radio / similar mix / queue */}
-              <div className="mt-4 grid grid-cols-3 gap-2" role="group" aria-label="Миксы и очередь">
-                <MixPill
-                  icon={mixBusy === "radio" ? Loader2 : User}
-                  spinning={mixBusy === "radio"}
-                  label="Автор"
-                  title={`Радио автора — ${current.artist}`}
-                  onClick={() => void launchRadio()}
-                />
+              <div
+                className={cn("mt-4 grid gap-2", isRadio ? "grid-cols-2" : "grid-cols-3")}
+                role="group"
+                aria-label="Миксы и очередь"
+              >
+                {!isRadio && (
+                  <MixPill
+                    icon={mixBusy === "radio" ? Loader2 : User}
+                    spinning={mixBusy === "radio"}
+                    label="Автор"
+                    title={`Радио автора — ${current.artist}`}
+                    onClick={() => void launchRadio()}
+                  />
+                )}
                 <MixPill
                   icon={mixBusy === "similar" ? Loader2 : Sparkles}
                   spinning={mixBusy === "similar"}
-                  label="Похожее"
-                  title="Похожий микс из похожих композиций"
+                  label={isRadio ? "Станции" : "Похожее"}
+                  title={isRadio ? "Похожие станции по тегу" : "Похожий микс из похожих композиций"}
                   onClick={() => void launchSimilar()}
                 />
                 <MixPill
@@ -213,21 +233,36 @@ export function FullPlayer() {
                 />
               </div>
 
-              {/* seek */}
-              <div className="mt-5">
-                <Slider
-                  value={[Math.min(progress, duration || 0)]}
-                  max={duration || current.duration || 1}
-                  step={1}
-                  onValueChange={([v]) => seek(v)}
-                  aria-label="Перемотка"
-                  className="[&_[data-slot=slider-range]]:bg-gradient-to-r [&_[data-slot=slider-range]]:from-violet-400 [&_[data-slot=slider-range]]:to-blue-400"
-                />
-                <div className="mt-2 flex justify-between text-[12px] tabular-nums text-white/40">
-                  <span>{formatDuration(progress)}</span>
-                  <span>-{formatDuration(Math.max(0, (duration || current.duration) - progress))}</span>
+              {/* seek — hidden for live radio, replaced by a LIVE indicator */}
+              {isRadio ? (
+                <div
+                  aria-label="Прямой эфир"
+                  className="mt-5 flex items-center justify-center gap-2.5 rounded-2xl border border-white/[0.06] bg-white/[0.03] px-3 py-3"
+                >
+                  <span className="relative flex h-2 w-2">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-red-500" />
+                  </span>
+                  <span className="text-[12px] font-semibold uppercase tracking-[0.18em] text-white/55">
+                    Прямой эфир · без перемотки
+                  </span>
                 </div>
-              </div>
+              ) : (
+                <div className="mt-5">
+                  <Slider
+                    value={[Math.min(progress, duration || 0)]}
+                    max={duration || current.duration || 1}
+                    step={1}
+                    onValueChange={([v]) => seek(v)}
+                    aria-label="Перемотка"
+                    className="[&_[data-slot=slider-range]]:bg-gradient-to-r [&_[data-slot=slider-range]]:from-violet-400 [&_[data-slot=slider-range]]:to-blue-400"
+                  />
+                  <div className="mt-2 flex justify-between text-[12px] tabular-nums text-white/40">
+                    <span>{formatDuration(progress)}</span>
+                    <span>-{formatDuration(Math.max(0, (duration || current.duration) - progress))}</span>
+                  </div>
+                </div>
+              )}
 
               {/* controls */}
               <div className="mt-5 flex items-center justify-between">
@@ -476,7 +511,7 @@ function QueueRow({
           </p>
           <p className="truncate text-[12px] leading-tight text-white/40">
             {track.artist}
-            {track.source === "archive" ? " · Архив" : ""}
+            {track.source !== "audius" ? ` · ${SOURCE_LABELS[track.source]}` : ""}
           </p>
         </div>
         <span className="shrink-0 text-[11px] tabular-nums text-white/30">

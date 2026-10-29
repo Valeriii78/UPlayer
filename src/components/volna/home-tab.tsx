@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Flame, RefreshCcw, Sparkles, Play } from "lucide-react";
+import { Flame, RefreshCcw, Sparkles, Play, RadioTower } from "lucide-react";
 import { Track } from "@/lib/types";
 import { AUDIUS_GENRES, fetchTrending, fetchUnderground, genreLabel } from "@/lib/audius-client";
+import { topStations } from "@/lib/radio-client";
 import { TrackRow } from "@/components/volna/track-row";
 import { Artwork } from "@/components/volna/artwork";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -26,6 +27,7 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
   const [genre, setGenre] = useState<string | null>(null);
   const [tracks, setTracks] = useState<Track[]>([]);
   const [fresh, setFresh] = useState<Track[]>([]);
+  const [stations, setStations] = useState<Track[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -52,6 +54,17 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
   useEffect(() => {
     void load(time, genre);
   }, [load, time, genre]);
+
+  // live radio strip — independent of the chart, never blocks the page
+  useEffect(() => {
+    let cancelled = false;
+    topStations(12)
+      .then((s) => !cancelled && setStations(s))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const heroQueue = useMemo(() => tracks.slice(0, 20), [tracks]);
   const startWave = () => {
@@ -219,6 +232,48 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
               </button>
             ))}
           </div>
+        </section>
+      )}
+
+      {/* Live radio */}
+      {stations.length > 0 && (
+        <section aria-label="Радио в эфире">
+          <h2 className="mb-3 flex items-center gap-2 text-[17px] font-semibold text-white">
+            <RadioTower className="h-5 w-5 text-emerald-400" />
+            Радио в эфире
+          </h2>
+          <div className="scrollbar-none -mx-4 flex gap-3 overflow-x-auto px-4 pb-2">
+            {stations.map((station) => (
+              <button
+                key={station.id}
+                type="button"
+                onClick={() => playTrack(station, stations)}
+                className="group w-[132px] shrink-0 text-left focus-visible:outline-none"
+                title={`Слушать ${station.title} — ${station.artist}`}
+              >
+                <div className="relative">
+                  <Artwork
+                    src={station.artworkSmall}
+                    alt={station.title}
+                    rounded="rounded-2xl"
+                    className="aspect-square w-full border border-white/[0.06] transition-transform group-active:scale-[0.97]"
+                  />
+                  <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/45 opacity-0 transition-opacity group-hover:opacity-100">
+                    <Play className="h-7 w-7 text-white" fill="currentColor" />
+                  </div>
+                  <span className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded-full bg-black/60 px-1.5 py-[2px] text-[9px] font-bold uppercase tracking-wider text-white/90 backdrop-blur-sm">
+                    <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
+                    live
+                  </span>
+                </div>
+                <p className="mt-2 truncate text-[13px] font-medium text-white">{station.title}</p>
+                <p className="truncate text-[12px] text-white/45">{station.artist}</p>
+              </button>
+            ))}
+          </div>
+          <p className="px-1 text-[11.5px] leading-snug text-white/30">
+            Третий источник — Radio Browser: тысячи живых станций, без ключей и рекламы
+          </p>
         </section>
       )}
     </div>
