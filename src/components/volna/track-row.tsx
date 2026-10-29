@@ -1,7 +1,7 @@
 "use client";
 
 import { memo } from "react";
-import { Heart, Pause, Play } from "lucide-react";
+import { Archive, Heart, Pause, Play } from "lucide-react";
 import { Track } from "@/lib/types";
 import { usePlayer } from "@/lib/store/player";
 import { useLibrary } from "@/lib/store/library";
@@ -96,6 +96,12 @@ function TrackRowImpl({ track, queue, rank, highlight = false }: TrackRowProps) 
           {track.artist}
           {track.genre ? ` · ${genreLabel(track.genre)}` : ""}
         </p>
+        {track.source === "archive" && (
+          <span className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-1.5 py-[1px] text-[9.5px] font-semibold uppercase tracking-wider text-white/40">
+            <Archive className="h-2.5 w-2.5" />
+            Архив
+          </span>
+        )}
       </div>
 
       <button

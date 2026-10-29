@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Search, SearchX } from "lucide-react";
-import { Track } from "@/lib/types";
+import { Track, TrackSource } from "@/lib/types";
 import { AUDIUS_GENRES, fetchTrending, searchTracks, genreLabel } from "@/lib/audius-client";
+import { archivePopular, searchArchive } from "@/lib/archive-client";
 import { TrackRow } from "@/components/volna/track-row";
 import { Skeleton } from "@/components/ui/skeleton";
 import { haptic } from "@/lib/telegram";
@@ -11,11 +12,20 @@ import { cn } from "@/lib/utils";
 
 const SUGGESTIONS = [...AUDIUS_GENRES.slice(0, 6), "lofi beats", "summer mix"];
 
+const SOURCES: Array<{ id: TrackSource; label: string }> = [
+  { id: "audius", label: "Audius" },
+  { id: "archive", label: "Архив" },
+];
+
 export function SearchTab() {
+  const [source, setSource] = useState<TrackSource>("audius");
   const [raw, setRaw] = useState("");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Track[]>([]);
-  const [fallback, setFallback] = useState<Track[]>([]);
+  const [fallback, setFallback] = useState<{ source: TrackSource; tracks: Track[] }>({
+    source: "audius",
+    tracks: [],
+  });
   const [loading, setLoading] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -37,7 +47,8 @@ export function SearchTab() {
       abortRef.current = controller;
 
       setLoading(true);
-      searchTracks(q, 40)
+      const request = source === "archive" ? searchArchive(q, 40) : searchTracks(q, 40);
+      request
         .then((tracks) => {
           if (controller.signal.aborted) return;
           setResults(tracks);
@@ -53,23 +64,49 @@ export function SearchTab() {
     return () => {
       clearTimeout(t);
     };
-  }, [raw]);
+  }, [raw, source]);
 
-  // load trending suggestions once (shown when input is empty)
+  // load source-specific suggestions (shown when input is empty)
   useEffect(() => {
     let cancelled = false;
-    fetchTrending({ limit: 10 })
-      .then((t) => !cancelled && setFallback(t))
+    const request = source === "archive" ? archivePopular(12) : fetchTrending({ limit: 10 });
+    request
+      .then((tracks) => !cancelled && setFallback({ source, tracks }))
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [source]);
 
   const showSuggestions = !query;
 
   return (
     <div className="space-y-5 px-4 pb-4">
+      {/* source switcher */}
+      <div className="flex items-center gap-3">
+        <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/35">Источник</span>
+        <div className="flex flex-1 rounded-full border border-white/10 bg-white/[0.04] p-0.5" role="tablist" aria-label="Источник музыки">
+          {SOURCES.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              role="tab"
+              aria-selected={source === s.id}
+              onClick={() => {
+                haptic("light");
+                setSource(s.id);
+              }}
+              className={cn(
+                "h-8 flex-1 rounded-full text-[12.5px] font-medium transition-colors",
+                source === s.id ? "bg-white text-black" : "text-white/50 hover:text-white/85"
+              )}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="relative">
         <Search className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-white/35" />
         <input
@@ -118,9 +155,15 @@ export function SearchTab() {
 
           <section aria-label="Сейчас слушают">
             <h3 className="mb-2 text-[13px] font-semibold uppercase tracking-wider text-white/40">
-              Сейчас в топе
+              {source === "audius" ? "Сейчас в топе" : "Популярное в архиве"}
             </h3>
-            {fallback.length === 0 ? (
+            {fallback.source === source && fallback.tracks.length > 0 ? (
+              <div className="space-y-0.5">
+                {fallback.tracks.map((track) => (
+                  <TrackRow key={track.id} track={track} queue={fallback.tracks} />
+                ))}
+              </div>
+            ) : (
               <div className="space-y-2">
                 {Array.from({ length: 5 }).map((_, i) => (
                   <div key={i} className="flex items-center gap-3 px-3 py-2.5">
@@ -132,12 +175,6 @@ export function SearchTab() {
                   </div>
                 ))}
               </div>
-            ) : (
-              <div className="space-y-0.5">
-                {fallback.map((track) => (
-                  <TrackRow key={track.id} track={track} queue={fallback} />
-                ))}
-              </div>
             )}
           </section>
         </>
@@ -147,8 +184,10 @@ export function SearchTab() {
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-white/[0.06] bg-white/[0.03] px-6 py-12 text-center">
           <SearchX className="h-8 w-8 text-white/25" />
           <p className="text-[15px] font-medium text-white/70">Ничего не найдено</p>
-          <p className="max-w-[260px] text-[13px] leading-snug text-white/40">
-            Попробуйте изменить запрос или проверить раскладку — поиск работает по всему каталогу Audius
+          <p className="max-w-[280px] text-[13px] leading-snug text-white/40">
+            {source === "audius"
+              ? "Попробуйте изменить запрос или проверить раскладку — поиск работает по всему каталогу Audius"
+              : "Попробуйте изменить запрос — поиск идёт по свободным коллекциям Internet Archive (netlabels, живые концерты, свободная музыка)"}
           </p>
         </div>
       )}

@@ -21,6 +21,7 @@ import {
   fetchUnderground,
   genreLabel,
 } from "@/lib/audius-client";
+import { searchArchiveByCreator } from "@/lib/archive-client";
 import { usePlayer } from "@/lib/store/player";
 import { useLibrary, selectTopArtists, selectTopGenres } from "@/lib/store/library";
 import { formatDuration } from "@/lib/format";
@@ -82,7 +83,7 @@ async function fetchPoolPage(mode: WaveMode, page: number): Promise<Track[]> {
     });
   }
 
-  // mood: personalized blend of top genres + top artists + underground
+  // mood: personalized blend of top genres + top artists + underground (+ archive likes)
   const lib = useLibrary.getState();
   const topGenres = selectTopGenres(lib, 3);
   const topArtists = selectTopArtists(lib, 2);
@@ -98,6 +99,16 @@ async function fetchPoolPage(mode: WaveMode, page: number): Promise<Track[]> {
     requests.push(fetchArtistTracks(artistId, 15).catch(() => []));
   }
   if (page === 0) requests.push(fetchUnderground(25).catch(() => []));
+
+  // the second source joins the wave: creators of liked archive tracks
+  if (page === 0) {
+    const archiveCreators = [...new Set(lib.likes.filter((t) => t.source === "archive").map((t) => t.artist))]
+      .filter((a) => a && a !== "Неизвестный исполнитель")
+      .slice(0, 2);
+    for (const creator of archiveCreators) {
+      requests.push(searchArchiveByCreator(creator, 10).catch(() => []));
+    }
+  }
 
   const batches = await Promise.all(requests);
   return batches.flat();

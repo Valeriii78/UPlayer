@@ -46,6 +46,38 @@ export async function fetchArtistTracks(artistId: string, limit = 20): Promise<T
   return normalizeList(json);
 }
 
+/**
+ * Candidate pool for the "similar mix".
+ * The public /v1/tracks/{id}/similar endpoint is not available on all discovery
+ * nodes, so we approximate it: same-genre trending + this artist's tracks + fresh picks.
+ */
+export async function fetchSimilarCandidates(seed: Track, limit = 40): Promise<Track[]> {
+  const requests: Promise<Track[]>[] = [
+    seed.genre
+      ? fetchTrending({ genre: seed.genre, time: "month", limit: Math.round(limit * 0.7) })
+      : Promise.resolve([]),
+    fetchUnderground(Math.round(limit * 0.3)).catch(() => []),
+  ];
+  if (seed.artistId) {
+    requests.push(fetchArtistTracks(seed.artistId, 12).catch(() => []));
+  }
+  const batches = await Promise.all(requests);
+  const seen = new Set<string>([seed.id]);
+  const out: Track[] = [];
+  // interleave batches so the mix is varied rather than genre-blocks
+  const maxLen = Math.max(...batches.map((b) => b.length), 0);
+  for (let i = 0; i < maxLen; i++) {
+    for (const batch of batches) {
+      const t = batch[i];
+      if (t && !seen.has(t.id)) {
+        seen.add(t.id);
+        out.push(t);
+      }
+    }
+  }
+  return out;
+}
+
 /** Popular Audius genres for chips / wave blending. */
 export const AUDIUS_GENRES = [
   "Electronic",

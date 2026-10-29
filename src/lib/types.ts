@@ -1,7 +1,13 @@
 /** Normalized application types shared across the client. */
 
+export type TrackSource = "audius" | "archive";
+
 export interface Track {
   id: string;
+  /** which catalog the track comes from */
+  source: TrackSource;
+  /** Internet Archive item identifier (only for source === "archive") */
+  archiveIdentifier?: string;
   title: string;
   artist: string;
   artistId: string;
@@ -50,6 +56,7 @@ export function normalizeTrack(raw: RawAudiusTrack): Track {
   const art = raw.artwork ?? {};
   return {
     id: raw.id,
+    source: "audius",
     title: raw.title ?? "Без названия",
     artist: raw.user?.name || raw.user?.handle || "Неизвестный артист",
     artistId: raw.user?.id ?? "",

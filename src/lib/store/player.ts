@@ -2,12 +2,14 @@
 
 import { create } from "zustand";
 import { Track } from "@/lib/types";
+import { resolveArchivePlayback } from "@/lib/archive-client";
 import { useLibrary } from "@/lib/store/library";
 import { haptic } from "@/lib/telegram";
 
 /**
  * Global audio player built on a single HTMLAudioElement singleton.
  * Handles queue, repeat, shuffle, seeking and error recovery.
+ * Archive tracks resolve their direct MP3 URL lazily right before playback.
  */
 interface PlayerState {
   current: Track | null;
@@ -24,6 +26,12 @@ interface PlayerState {
 
   playTrack: (track: Track, queue?: Track[]) => void;
   playQueueAt: (queue: Track[], index: number) => void;
+  /** replace everything after the current track with a new mix (current keeps playing) */
+  extendQueueAfterCurrent: (pool: Track[]) => void;
+  /** drag-and-drop reorder by track ids; current track keeps playing */
+  reorderQueue: (ids: string[]) => void;
+  /** drop one track from the queue (the playing track is protected) */
+  removeFromQueue: (id: string) => void;
   toggle: () => void;
   next: (auto?: boolean) => void;
   prev: () => void;
@@ -113,17 +121,45 @@ export const usePlayer = create<PlayerState>()((set, get) => {
 
   const audioOf = () => getAudio();
 
+  /** Archive tracks have no direct URL until we ask /api/archive/metadata. */
+  const ensurePlayable = async (track: Track): Promise<Track> => {
+    if (track.streamUrl) return track;
+    if (track.source === "archive" && track.archiveIdentifier) {
+      const info = await resolveArchivePlayback(track.archiveIdentifier);
+      return { ...track, streamUrl: info.streamUrl, duration: info.duration || track.duration };
+    }
+    return track;
+  };
+
   const startCurrent = (track: Track) => {
     const a = audioOf();
     if (!a) return;
     set({ current: track, progress: 0, duration: track.duration || 0, error: null });
-    a.src = track.streamUrl;
-    a.volume = get().volume;
-    void a.play().catch(() => {
-      // autoplay rejection — wait for user gesture; keep track loaded
-      set({ isPlaying: false });
-    });
     useLibrary.getState().registerPlay(track);
+
+    void (async () => {
+      let playable: Track;
+      try {
+        playable = await ensurePlayable(track);
+      } catch {
+        set({ isPlaying: false, error: "Не удалось получить ссылку на трек" });
+        setTimeout(() => {
+          const s = get();
+          if (s.error && s.current?.id === track.id) s.next(true);
+        }, 2500);
+        return;
+      }
+      // the user may have skipped elsewhere while we were resolving
+      if (usePlayer.getState().current?.id !== track.id) return;
+
+      a.src = playable.streamUrl;
+      a.volume = get().volume;
+      if (playable.duration) set({ duration: playable.duration });
+      void a.play().catch(() => {
+        // autoplay rejection — wait for user gesture; keep track loaded
+        set({ isPlaying: false });
+      });
+    })();
   };
 
   return {
@@ -153,6 +189,48 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       haptic("light");
       set({ queue, index });
       startCurrent(track);
+    },
+
+    extendQueueAfterCurrent: (pool) => {
+      const s = get();
+      const rest = pool.filter((t) => t.id !== s.current?.id);
+      if (!rest.length) return;
+      if (!s.current) {
+        set({ queue: rest, index: 0 });
+        startCurrent(rest[0]);
+        return;
+      }
+      // keep what is playing untouched, replace everything that follows
+      set({ queue: [s.current, ...rest], index: 0 });
+    },
+
+    reorderQueue: (ids) => {
+      const s = get();
+      if (s.queue.length < 2) return;
+      const byId = new Map(s.queue.map((t) => [t.id, t] as const));
+      const next = ids
+        .map((id) => byId.get(id))
+        .filter((t): t is Track => Boolean(t));
+      if (next.length !== s.queue.length) {
+        for (const t of s.queue) {
+          if (!ids.includes(t.id)) next.push(t);
+        }
+      }
+      const curId = s.current?.id;
+      const newIndex = curId
+        ? Math.max(0, next.findIndex((t) => t.id === curId))
+        : Math.min(s.index, Math.max(0, next.length - 1));
+      set({ queue: next, index: newIndex });
+    },
+
+    removeFromQueue: (id) => {
+      const s = get();
+      if (s.current?.id === id) return; // never drop the playing track
+      const idx = s.queue.findIndex((t) => t.id === id);
+      if (idx < 0) return;
+      const queue = s.queue.filter((t) => t.id !== id);
+      const index = idx < s.index ? s.index - 1 : s.index;
+      set({ queue, index });
     },
 
     toggle: () => {
