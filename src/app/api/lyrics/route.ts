@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { hasCyrillic, similarity, translit } from "@/lib/translit";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +44,7 @@ function cleanTitle(title: string): string {
     .trim();
 }
 
-async function getJson<T>(url: string, timeoutMs = 9000): Promise<T> {
+async function getJsonOnce<T>(url: string, timeoutMs: number): Promise<T> {
   const res = await fetch(url, {
     headers: {
       Accept: "application/json",
@@ -55,6 +56,24 @@ async function getJson<T>(url: string, timeoutMs = 9000): Promise<T> {
   });
   if (!res.ok) throw new Error(`upstream ${res.status}`);
   return (await res.json()) as T;
+}
+
+/**
+ * lyrics.ovh is a free single-box community API and its TLS accept is
+ * intermittent (connections ETIMEOUT ~half the time from some networks), so
+ * every upstream call is retried — this is what makes RU lookups reliable.
+ */
+async function getJson<T>(url: string, timeoutMs = 7000, attempts = 3): Promise<T> {
+  let lastErr: unknown;
+  for (let i = 0; i < attempts; i += 1) {
+    try {
+      return await getJsonOnce<T>(url, timeoutMs);
+    } catch (e) {
+      lastErr = e;
+      if (i < attempts - 1) await new Promise((r) => setTimeout(r, 250 * (i + 1)));
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error("upstream failed");
 }
 
 async function fromLrclib(
@@ -103,26 +122,133 @@ async function fromLrclib(
   return rec;
 }
 
-async function fromLyricsOvh(artist: string, title: string): Promise<LyricsPayload | null> {
-  try {
-    const data = await getJson<{ lyrics?: string }>(
-      `https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`,
-      12000
-    );
-    const text = (data.lyrics ?? "").replace(/\r\n/g, "\n").trim();
-    if (!text || text.toLowerCase().startsWith("we couldn't find")) return null;
-    return {
-      plainLyrics: text,
-      syncedLyrics: null,
-      instrumental: false,
-      duration: 0,
-      trackName: title,
-      artistName: artist,
-      source: "lyricsovh",
-    };
-  } catch {
-    return null;
+interface DeezerHit {
+  title?: string;
+  duration?: number;
+  rank?: number;
+  artist?: { name?: string };
+}
+
+/**
+ * lyrics.ovh chain (covers Russian/Ukrainian catalogs):
+ *   1) /v1/{artist}/{title} as-is (Latin titles — «Zivert/Life»)
+ *   2) transliterated artist+title (db keyed by Latin spellings)
+ *   3) /suggest/{q} (Deezer-backed, Cyrillic-friendly) → canonical names,
+ *      matched by artist+title similarity AND track duration (±8s) so a
+ *      translated title («Жизнь» → «Life») is verified to be the same song
+ *      before its lyrics are served.
+ */
+async function fromLyricsOvh(
+  artist: string,
+  title: string,
+  durationSec: number
+): Promise<LyricsPayload | null> {
+  const fetchV1 = async (a: string, t: string): Promise<LyricsPayload | null> => {
+    try {
+      const data = await getJson<{ lyrics?: string }>(
+        `https://api.lyrics.ovh/v1/${encodeURIComponent(a)}/${encodeURIComponent(t)}`,
+        6000,
+        2
+      );
+      const text = (data.lyrics ?? "").replace(/\r\n/g, "\n").trim();
+      if (!text || text.toLowerCase().startsWith("we couldn't find")) return null;
+      return {
+        plainLyrics: text,
+        syncedLyrics: null,
+        instrumental: false,
+        duration: 0,
+        trackName: title,
+        artistName: artist,
+        source: "lyricsovh",
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  // 1) as-is
+  let rec = await fetchV1(artist, title);
+  if (rec) return rec;
+
+  // 2) transliterated (only when the strings are Cyrillic)
+  if (hasCyrillic(artist) || hasCyrillic(title)) {
+    rec = await fetchV1(translit(artist), translit(title));
+    if (rec) return rec;
   }
+
+  // 3) canonical match via /suggest
+  const suggest = async (q: string): Promise<DeezerHit[]> => {
+    try {
+      const d = await getJson<{ data?: DeezerHit[] }>(
+        `https://api.lyrics.ovh/suggest/${encodeURIComponent(q)}`,
+        6000,
+        2
+      );
+      return d.data ?? [];
+    } catch {
+      return [];
+    }
+  };
+
+  const pickCanonical = (hits: DeezerHit[]): DeezerHit | null => {
+    let best: DeezerHit | null = null;
+    let bestScore = 0;
+    for (const h of hits) {
+      const candArtist = h.artist?.name ?? "";
+      const candTitle = h.title ?? "";
+      const artistSim = Math.max(
+        similarity(artist, candArtist),
+        hasCyrillic(artist) ? similarity(translit(artist), candArtist) : 0
+      );
+      const titleSim = Math.max(
+        similarity(title, candTitle),
+        hasCyrillic(title) ? similarity(translit(title), candTitle) : 0
+      );
+      const durOk =
+        durationSec > 0 && h.duration
+          ? Math.abs(h.duration - durationSec) <= 8
+          : null;
+      // strong title match alone, or artist + duration (translated titles)
+      const score =
+        titleSim > 0.85 ? titleSim + artistSim * 0.3
+        : durOk && artistSim > 0.75 ? 0.9 + artistSim * 0.1
+        : 0;
+      if (score > bestScore) {
+        bestScore = score;
+        best = h;
+      }
+    }
+    return bestScore > 0 ? best : null;
+  };
+
+  // Deezer search is spelling-sensitive: Cyrillic queries return different
+  // (often wrong) results, so both original and transliterated queries are
+  // tried — canonical names get matched/scrued in pickCanonical anyway.
+  const suggestVariants = [
+    `${artist} ${title}`,
+    `${translit(artist)} ${translit(title)}`,
+    translit(artist),
+    artist,
+  ];
+  let hit: DeezerHit | null = null;
+  for (const q of suggestVariants) {
+    if (!q.trim()) continue;
+    const hits = await suggest(q);
+    hit = pickCanonical(hits);
+    if (hit) break;
+  }
+  if (hit?.artist?.name && hit.title) {
+    // Deezer often keeps RU catalog names in Cyrillic while the lyrics DB is
+    // Latin-keyed — try the canonical spelling, then its transliteration
+    rec = await fetchV1(hit.artist.name, hit.title);
+    if (rec) return rec;
+    if (hasCyrillic(hit.artist.name) || hasCyrillic(hit.title)) {
+      rec = await fetchV1(translit(hit.artist.name), translit(hit.title));
+      if (rec) return rec;
+    }
+  }
+
+  return null;
 }
 
 export async function GET(request: NextRequest) {
@@ -151,7 +277,7 @@ export async function GET(request: NextRequest) {
   }
 
   let body: LyricsPayload | null = await fromLrclib(artist, title, duration);
-  if (!body) body = await fromLyricsOvh(artist, title);
+  if (!body) body = await fromLyricsOvh(artist, title, duration);
 
   cache.set(key, { at: Date.now(), body });
   if (cache.size > 600) {

@@ -24,7 +24,13 @@ import { cn } from "@/lib/utils";
 
 /** Sources whose stream is a direct downloadable file. */
 function downloadUrlFor(track: Track): string | null {
-  if (track.source === "audius" || track.source === "archive" || track.source === "jamendo" || track.source === "deezer") {
+  if (
+    track.source === "audius" ||
+    track.source === "archive" ||
+    track.source === "jamendo" ||
+    track.source === "deezer" ||
+    track.source === "itunes" // Apple catalog: saves the 30s preview, labelled accordingly
+  ) {
     if (!track.streamUrl) return null;
     const name = `${track.artist} — ${track.title}`.replace(/[\\/:*?"<>|]+/g, "").slice(0, 80).trim();
     return `/api/download?url=${encodeURIComponent(track.streamUrl)}&name=${encodeURIComponent(name || "track")}`;
