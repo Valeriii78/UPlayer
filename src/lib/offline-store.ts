@@ -91,7 +91,26 @@ export async function offlineGetBlob(id: string): Promise<Blob | null> {
 /** Download the audio bytes and store them; returns the saved size. */
 export async function offlineSave(track: Track): Promise<number> {
   if (!track.streamUrl) throw new Error("no-stream-url");
-  const res = await fetch(track.streamUrl, { mode: "cors" });
+
+  // Preferred path: same-origin /api/download proxy. The original direct
+  // fetch from the browser often dies on CORS (Audius content-node redirect
+  // chains, jamendo storage, dzcdn, …); same-origin never does.
+  const name = `${track.artist} — ${track.title}`.replace(/[\\/:*?"<>|]+/g, "").slice(0, 80).trim();
+  const proxyUrl =
+    `/api/download?url=${encodeURIComponent(track.streamUrl)}` +
+    (name ? `&name=${encodeURIComponent(name || "track")}` : "");
+
+  let res: Response | null = null;
+  try {
+    const viaProxy = await fetch(proxyUrl);
+    if (viaProxy.ok) res = viaProxy;
+  } catch {
+    // proxy unreachable — fall through to the legacy direct fetch
+  }
+
+  if (!res) {
+    res = await fetch(track.streamUrl, { mode: "cors" }); // legacy path, kept intact
+  }
   if (!res.ok) throw new Error(`fetch failed: ${res.status}`);
   const blob = await res.blob();
   if (blob.size === 0) throw new Error("empty blob");

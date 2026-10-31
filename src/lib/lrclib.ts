@@ -37,16 +37,62 @@ async function getJson<T>(url: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-/** Find lyrics for a track; returns null when nothing matches. */
+/**
+ * Lookup order (each step falls back to the next — nothing is removed):
+ *   1) our own /api/lyrics route (same-origin: no CORS, LRCLIB + lyrics.ovh
+ *      server-side, works even when lrclib.net is down for the browser)
+ *   2) direct LRCLIB call from the browser (previous behaviour, kept intact)
+ *   3) direct lyrics.ovh call (CORS-open, plain text)
+ */
 export async function fetchLyrics(
   artist: string,
   title: string,
   durationSec?: number
 ): Promise<LrcRecord | null> {
-  const cleanTitle = title
+  // 1) same-origin server proxy — no CORS involved
+  try {
+    const url =
+      `/api/lyrics?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}` +
+      (durationSec ? `&duration=${Math.round(durationSec)}` : "");
+    const res = await fetch(url, { headers: { Accept: "application/json" } });
+    if (res.ok) {
+      const body = (await res.json()) as (LrcRecord & { source?: string }) | null;
+      if (body && (body.plainLyrics || body.syncedLyrics || body.instrumental)) {
+        // suppress the browser-level cache for repeat lookups
+        cache.set(`${artist}|${cleanTitleKey(title)}|${Math.round(durationSec ?? 0)}`, body);
+        return body;
+      }
+      if (res.status === 200 && body === null) {
+        // server checked every provider — genuinely not found
+        cache.set(`${artist}|${cleanTitleKey(title)}|${Math.round(durationSec ?? 0)}`, null);
+        return null;
+      }
+    }
+  } catch {
+    // route unavailable — continue with the direct paths below
+  }
+
+  // 2) direct LRCLIB (previous behaviour) …
+  const direct = await directLrclib(artist, title, durationSec);
+  if (direct) return direct;
+
+  // 3) … then direct lyrics.ovh
+  return directLyricsOvh(artist, title);
+}
+
+function cleanTitleKey(title: string): string {
+  return title
     .replace(/\s*[([](official|audio|video|lyric[s]?|remaster[^)\]]*)[)\]]/gi, "")
     .replace(/\s*[-–—]\s*[^(\[]*mix.*$/i, "")
     .trim();
+}
+
+async function directLrclib(
+  artist: string,
+  title: string,
+  durationSec?: number
+): Promise<LrcRecord | null> {
+  const cleanTitle = cleanTitleKey(title);
   const key = `${artist}|${cleanTitle}|${Math.round(durationSec ?? 0)}`;
   if (cache.has(key)) return cache.get(key) ?? null;
 
@@ -88,6 +134,34 @@ export async function fetchLyrics(
     }
   }
 
+  cache.set(key, rec);
+  return rec;
+}
+
+async function directLyricsOvh(artist: string, title: string): Promise<LrcRecord | null> {
+  const cleanTitle = cleanTitleKey(title);
+  const key = `${artist}|${cleanTitle}|0|ovh`;
+  if (cache.has(key)) return cache.get(key) ?? null;
+  let rec: LrcRecord | null = null;
+  try {
+    const data = await getJson<{ lyrics?: string }>(
+      `https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(cleanTitle)}`
+    );
+    const text = (data.lyrics ?? "").replace(/\r\n/g, "\n").trim();
+    if (text && !text.toLowerCase().startsWith("we couldn't find")) {
+      rec = {
+        id: 0,
+        trackName: cleanTitle,
+        artistName: artist,
+        duration: 0,
+        instrumental: false,
+        plainLyrics: text,
+        syncedLyrics: null,
+      };
+    }
+  } catch {
+    rec = null;
+  }
   cache.set(key, rec);
   return rec;
 }

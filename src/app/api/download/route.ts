@@ -13,6 +13,15 @@ const ALLOWED_HOST_SUFFIXES = [
   "jamendo.com",
   "deezer.com",
   "dzcdn.net",
+  // Apple catalog previews (itunes) + artwork/CDN hosts — needed so Apple
+  // chart tracks can be saved offline through the proxy
+  "itunes.apple.com",
+  "mzstatic.com",
+  // Audius content nodes resolved from discovery redirects
+  "bdnodes.net",
+  "eth-phoenix-infura.com",
+  "ephemeral.dev",
+  "phoenix.infura.win",
 ];
 
 export async function GET(request: NextRequest) {
@@ -37,7 +46,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const upstream = await fetch(parsed.toString(), {
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(60_000),
       headers: { "User-Agent": "VOLNA-FreeMusic/1.0" },
     });
     if (!upstream.ok || !upstream.body) {

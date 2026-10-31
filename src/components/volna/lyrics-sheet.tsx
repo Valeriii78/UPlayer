@@ -27,6 +27,7 @@ export function LyricsSheet({
     lines: LyricLine[] | null;
     plain: string | null;
     instrumental: boolean;
+    source: string | null;
     loading: boolean;
   } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -42,18 +43,19 @@ export function LyricsSheet({
     void fetchLyrics(track.artist, track.title, track.duration || undefined)
       .then((rec) => {
         if (cancelled) return;
+        const src = (rec as (LrcRecord & { source?: string }) | null)?.source ?? null;
         if (!rec || rec.instrumental) {
-          setData({ key, lines: null, plain: null, instrumental: Boolean(rec?.instrumental), loading: false });
+          setData({ key, lines: null, plain: null, instrumental: Boolean(rec?.instrumental), source: src, loading: false });
         } else if (rec.syncedLyrics) {
-          setData({ key, lines: parseLrc(rec.syncedLyrics), plain: null, instrumental: false, loading: false });
+          setData({ key, lines: parseLrc(rec.syncedLyrics), plain: null, instrumental: false, source: src, loading: false });
         } else if (rec.plainLyrics) {
-          setData({ key, lines: null, plain: rec.plainLyrics, instrumental: false, loading: false });
+          setData({ key, lines: null, plain: rec.plainLyrics, instrumental: false, source: src, loading: false });
         } else {
-          setData({ key, lines: null, plain: null, instrumental: false, loading: false });
+          setData({ key, lines: null, plain: null, instrumental: false, source: src, loading: false });
         }
       })
       .catch(() => {
-        if (!cancelled) setData({ key, lines: null, plain: null, instrumental: false, loading: false });
+        if (!cancelled) setData({ key, lines: null, plain: null, instrumental: false, source: null, loading: false });
       });
     return () => {
       cancelled = true;
@@ -76,6 +78,11 @@ export function LyricsSheet({
     const el = lineRefs.current[activeIdx];
     el?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [activeIdx, data]);
+
+  const sourceLabel =
+    data?.source && data.source !== "lrclib"
+      ? `${t("lyrics_source").replace(/LRCLIB.*/i, "").trim()} ${data.source}`.trim()
+      : t("lyrics_source");
 
   if (!open) return null;
 
@@ -131,7 +138,7 @@ export function LyricsSheet({
                 {l.text || "·"}
               </p>
             ))}
-            <p className="pt-4 text-center text-[11px] text-white/25">{t("lyrics_source")}</p>
+            <p className="pt-4 text-center text-[11px] text-white/25">{sourceLabel}</p>
           </div>
         )}
 
@@ -142,7 +149,7 @@ export function LyricsSheet({
                 {l || "\u00A0"}
               </p>
             ))}
-            <p className="pt-4 text-center text-[11px] text-white/25">{t("lyrics_source")}</p>
+            <p className="pt-4 text-center text-[11px] text-white/25">{sourceLabel}</p>
           </div>
         )}
       </div>
