@@ -296,6 +296,9 @@ const ru: Record<string, string> = {
   // home
   home_by_country: "Топы по странам",
   home_country_global: "Мир",
+  home_country_auto: "Ваша страна",
+  home_country_source: "Официальный чарт Apple · обновляется автоматически",
+  lang_auto_telegram: "Авто · Telegram",
 };
 
 const en: Record<string, string> = {
@@ -577,6 +580,9 @@ const en: Record<string, string> = {
   // home
   home_by_country: "Country tops",
   home_country_global: "World",
+  home_country_auto: "Your country",
+  home_country_source: "Official Apple chart · updates automatically",
+  lang_auto_telegram: "Auto · Telegram",
 };
 
 const az: Record<string, string> = {
@@ -858,6 +864,9 @@ const az: Record<string, string> = {
   // home
   home_by_country: "Ölkələr üzrə top",
   home_country_global: "Dünya",
+  home_country_auto: "Ölkəniz",
+  home_country_source: "Rəsmi Apple çartı · avtomatik yenilənir",
+  lang_auto_telegram: "Avtomatik · Telegram",
 };
 
 const DICTS: Record<Lang, Record<string, string>> = { ru, en, az };

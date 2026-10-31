@@ -4,29 +4,19 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Download, X } from "lucide-react";
 import { toast } from "sonner";
-import { Lang, resolveLang, ThemeChoice, useSettings } from "@/lib/store/settings";
+import { Lang, resolveLang, useSettings } from "@/lib/store/settings";
 import { useT } from "@/lib/i18n";
 import { getTgUser, haptic } from "@/lib/telegram";
 import { canInstall, isStandalone, onInstallAvailability, promptInstall } from "@/lib/pwa";
 import { cn } from "@/lib/utils";
 
-/** Settings bottom sheet: appearance, language, playback, install, feedback. */
+/** Settings bottom sheet: language, playback, install, feedback. */
 export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const t = useT();
   const settings = useSettings();
-  const [tgScheme, setTgScheme] = useState<"dark" | "light" | null>(null);
   const [installable, setInstallable] = useState(false);
   const [installed, setInstalled] = useState(false);
   const tgUser = getTgUser();
-
-  useEffect(() => {
-    // colorScheme is only available after the Telegram SDK loads
-    const id = setTimeout(() => {
-      const tg = window.Telegram?.WebApp;
-      setTgScheme(tg?.colorScheme ?? null);
-    }, 300);
-    return () => clearTimeout(id);
-  }, [open]);
 
   useEffect(() => {
     const update = () => {
@@ -41,11 +31,6 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
     { id: "ru", label: "RU" },
     { id: "en", label: "EN" },
     { id: "az", label: "AZ" },
-  ];
-  const themes: Array<{ id: ThemeChoice; label: string }> = [
-    { id: "telegram", label: t("theme_telegram") },
-    { id: "dark", label: t("theme_dark") },
-    { id: "light", label: t("theme_light") },
   ];
 
   const doInstall = async () => {
@@ -91,35 +76,7 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
             </div>
 
             <div className="volna-scroll max-h-[60vh] space-y-5 overflow-y-auto px-5 pb-4 pt-2">
-              {/* appearance */}
-              <section aria-label={t("settings_appearance")}>
-                <h3 className="mb-2 text-[12px] font-semibold uppercase tracking-wider text-white/40">
-                  {t("settings_appearance")}
-                </h3>
-                <div className="flex rounded-2xl border border-white/[0.08] bg-white/[0.04] p-1">
-                  {themes.map((th) => (
-                    <button
-                      key={th.id}
-                      type="button"
-                      onClick={() => {
-                        haptic("light");
-                        settings.setTheme(th.id);
-                      }}
-                      className={cn(
-                        "h-9 flex-1 rounded-xl text-[12.5px] font-medium transition-colors",
-                        settings.theme === th.id ? "bg-white text-black" : "text-white/55 hover:text-white/85"
-                      )}
-                    >
-                      {th.label}
-                      {th.id === "telegram" && tgScheme ? (
-                        <span className="ml-1 text-[10px] text-white/40">({tgScheme === "dark" ? t("theme_dark") : t("theme_light")})</span>
-                      ) : null}
-                    </button>
-                  ))}
-                </div>
-              </section>
-
-              {/* language */}
+              {/* language — follows the Telegram client by default */}
               <section aria-label={t("settings_language")}>
                 <h3 className="mb-2 text-[12px] font-semibold uppercase tracking-wider text-white/40">
                   {t("settings_language")}
@@ -136,7 +93,7 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
                       settings.lang === "auto" ? "bg-white text-black" : "text-white/55 hover:text-white/85"
                     )}
                   >
-                    {t("theme_telegram")} · {resolveLang(settings).toUpperCase()}
+                    {t("lang_auto_telegram")} · {resolveLang(settings).toUpperCase()}
                   </button>
                   {langs.map((l) => (
                     <button

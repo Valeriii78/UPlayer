@@ -16,8 +16,8 @@ import { FullPlayer } from "@/components/volna/full-player";
 import { RoomScreen } from "@/components/volna/room-screen";
 import { usePlayer } from "@/lib/store/player";
 import { useLibrary } from "@/lib/store/library";
-import { resolveTheme, useSettings } from "@/lib/store/settings";
-import { getTgColorScheme, getTgUser, initTelegram } from "@/lib/telegram";
+import { useSettings } from "@/lib/store/settings";
+import { getTgUser, initTelegram } from "@/lib/telegram";
 import { registerServiceWorker } from "@/lib/pwa";
 import { useT } from "@/lib/i18n";
 
@@ -26,9 +26,7 @@ export function AppShell() {
   const [tab, setTab] = useState<TabId>("home");
   const [waveSignal, setWaveSignal] = useState(0);
   const [waveOpen, setWaveOpen] = useState(false);
-  const [tgScheme, setTgScheme] = useState<"dark" | "light" | null>(null);
 
-  const themeChoice = useSettings((s) => s.theme);
   const setDetectedLang = useSettings((s) => s.setDetectedLang);
   const lang = useSettings((s) => s.lang);
 
@@ -43,12 +41,15 @@ export function AppShell() {
   useEffect(() => {
     initTelegram();
     registerServiceWorker();
-    // detect language from Telegram user (RU/EN/AZ); plain browser — ru, like the original
+    // language follows the Telegram client (ru/en/az); in a plain browser we
+    // fall back to navigator.language, otherwise ru like the original bot
     const tgUser = getTgUser();
-    const code = (tgUser?.langCode ?? "").slice(0, 2);
+    const raw =
+      tgUser?.langCode ??
+      (typeof navigator !== "undefined" ? navigator.language : "ru") ??
+      "ru";
+    const code = (raw ?? "ru").slice(0, 2).toLowerCase();
     setDetectedLang(code === "en" ? "en" : code === "az" ? "az" : "ru");
-    const id = setTimeout(() => setTgScheme(getTgColorScheme()), 300);
-    return () => clearTimeout(id);
   }, [setDetectedLang]);
 
   useEffect(() => {
@@ -81,19 +82,16 @@ export function AppShell() {
     return () => clearInterval(id);
   }, [sleepStopAt, sleepStartAt, t]);
 
-  const resolvedTheme = resolveTheme(themeChoice, tgScheme);
-  const isLight = resolvedTheme === "light";
-
+  // single dark theme — the Telegram header is always dark, in sync with the app
   useEffect(() => {
-    // keep the Telegram header in sync with the chosen theme
     const tg = (window as unknown as { Telegram?: { WebApp?: { setHeaderColor?: (c: string) => void; setBackgroundColor?: (c: string) => void } } }).Telegram?.WebApp;
     try {
-      tg?.setHeaderColor?.(isLight ? "#F4F2F8" : "#0B0B0F");
-      tg?.setBackgroundColor?.(isLight ? "#F4F2F8" : "#0B0B0F");
+      tg?.setHeaderColor?.("#0B0B0F");
+      tg?.setBackgroundColor?.("#0B0B0F");
     } catch {
       // non-fatal
     }
-  }, [isLight]);
+  }, []);
 
   const openWave = () => {
     useLibrary.getState().registerWave();
@@ -102,7 +100,7 @@ export function AppShell() {
   };
 
   return (
-    <div className={cnApp(isLight)} lang={lang === "auto" ? undefined : lang}>
+    <div className={cnApp()} lang={lang === "auto" ? undefined : lang}>
       {/* Header */}
       <header className="relative z-20 shrink-0 border-b border-white/[0.05] bg-[#0B0B0F]/90 px-4 pb-3 pt-[max(14px,env(safe-area-inset-top))] backdrop-blur-xl">
         <div className="flex items-center justify-between">
@@ -214,11 +212,6 @@ export function AppShell() {
   );
 }
 
-function cnApp(isLight: boolean): string {
-  return [
-    "relative mx-auto flex h-[100dvh] max-w-[520px] flex-col overflow-hidden bg-[#0B0B0F] text-white sm:my-0 sm:border-x sm:border-white/[0.05]",
-    isLight ? "theme-light" : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
+function cnApp(): string {
+  return "relative mx-auto flex h-[100dvh] max-w-[520px] flex-col overflow-hidden bg-[#0B0B0F] text-white sm:my-0 sm:border-x sm:border-white/[0.05]";
 }

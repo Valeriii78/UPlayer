@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { usePlayer } from "@/lib/store/player";
 import { haptic } from "@/lib/telegram";
 import { useT } from "@/lib/i18n";
+import { LANG_COUNTRY, resolveLang, useSettings } from "@/lib/store/settings";
 import { cn } from "@/lib/utils";
 
 type TimeRange = "week" | "month" | "year";
@@ -21,14 +22,18 @@ const TIME_RANGES: TimeRange[] = ["week", "month", "year"];
 const CHIP_GENRES = AUDIUS_GENRES.slice(0, 12);
 
 const COUNTRIES: Array<{ code: string; flag: string; name: string }> = [
-  { code: "ua", flag: "🇺🇦", name: "Украина" },
+  { code: "ua", flag: "🇺🇦", name: "Україна" },
   { code: "ru", flag: "🇷🇺", name: "Россия" },
   { code: "us", flag: "🇺🇸", name: "USA" },
   { code: "gb", flag: "🇬🇧", name: "UK" },
   { code: "de", flag: "🇩🇪", name: "Deutschland" },
   { code: "pl", flag: "🇵🇱", name: "Polska" },
+  { code: "fr", flag: "🇫🇷", name: "France" },
+  { code: "es", flag: "🇪🇸", name: "España" },
+  { code: "it", flag: "🇮🇹", name: "Italia" },
   { code: "tr", flag: "🇹🇷", name: "Türkiye" },
   { code: "kz", flag: "🇰🇿", name: "Қазақстан" },
+  { code: "by", flag: "🇧🇾", name: "Беларусь" },
   { code: "az", flag: "🇦🇿", name: "Azərbaycan" },
 ];
 
@@ -41,8 +46,13 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
   const [stations, setStations] = useState<Track[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  // real per-country tops (Apple Music RSS) — honest data, no inventions
-  const [country, setCountry] = useState<string>("ua");
+  // real per-country tops (Apple charts) — honest data, no inventions.
+  // The storefront follows the interface language (from Telegram) unless the
+  // user picks a specific country — the choice is remembered.
+  const settings = useSettings();
+  const uiLang = resolveLang(settings);
+  const autoCountry = LANG_COUNTRY[uiLang];
+  const country = settings.chartCountry === "auto" ? autoCountry : settings.chartCountry;
   const [countryTracks, setCountryTracks] = useState<Track[]>([]);
   const [countryLoading, setCountryLoading] = useState(false);
   const countrySeq = useRef(0);
@@ -244,16 +254,28 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
         )}
       </section>
 
-      {/* Real tops by country (Apple Music RSS) — official charts, no inventions */}
+      {/* Real tops by country (Apple charts) — official feeds, no inventions.
+          Default storefront follows the Telegram language, user can pick any. */}
       <section aria-label={t("home_by_country")}>
-        <h2 className="mb-3 flex items-center gap-2 text-[17px] font-semibold text-white">
+        <h2 className="flex items-center gap-2 text-[17px] font-semibold text-white">
           <Globe className="h-5 w-5 text-sky-400" />
           {t("home_by_country")}
         </h2>
+        <p className="mb-3 mt-0.5 text-[12px] text-white/35">{t("home_country_source")}</p>
         <div className="scrollbar-none -mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1">
-          <GenreChip active={country === "world"} onClick={() => setCountry("world")} label={`🌍 ${t("home_country_global")}`} />
+          <GenreChip
+            active={settings.chartCountry === "auto"}
+            onClick={() => settings.setChartCountry("auto")}
+            label={`🌐 ${t("home_country_auto")}: ${COUNTRIES.find((c) => c.code === autoCountry)?.flag ?? ""}`}
+          />
+          <GenreChip active={country === "world"} onClick={() => settings.setChartCountry("world")} label={`🌍 ${t("home_country_global")}`} />
           {COUNTRIES.map((c) => (
-            <GenreChip key={c.code} active={country === c.code} onClick={() => setCountry(c.code)} label={`${c.flag} ${c.name}`} />
+            <GenreChip
+              key={c.code}
+              active={settings.chartCountry !== "auto" && country === c.code}
+              onClick={() => settings.setChartCountry(c.code)}
+              label={`${c.flag} ${c.name}`}
+            />
           ))}
         </div>
         {country === "world" ? (
