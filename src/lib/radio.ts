@@ -58,6 +58,7 @@ interface RawStation {
   favicon?: string;
   tags?: string;
   country?: string;
+  countrycode?: string;
   codec?: string;
   bitrate?: number | string;
   votes?: number;
@@ -85,7 +86,7 @@ function normalize(raw: RawStation): RadioStation | null {
     url_resolved: stream,
     favicon: raw.favicon && raw.favicon.startsWith("https://") ? raw.favicon : null,
     tag: firstTag,
-    country: (raw.country ?? "").trim() || "Радиостанция",
+    country: COUNTRY_RU[(raw.countrycode ?? "").toUpperCase()] ?? ((raw.country ?? "").trim() || "Радиостанция"),
     codec,
     bitrate: typeof raw.bitrate === "number" ? raw.bitrate : 0,
     votes: typeof raw.votes === "number" ? raw.votes : 0,
@@ -93,10 +94,13 @@ function normalize(raw: RawStation): RadioStation | null {
   };
 }
 
-async function rbGet(path: string, params: Record<string, string>): Promise<RawStation[]> {
-  // The sandbox network resets many connections to the mirrors, but failures
-  // happen fast (~300ms) — so we aggressively round-robin several passes
-  // over all mirrors plus the official round-robin host until one sticks.
+/**
+ * Fetch JSON from Radio Browser, aggressively rotating every mirror (plus the
+ * official round-robin host) in two passes until one answers. The sandbox
+ * network resets many connections, but failures happen fast (~300ms), so
+ * brute force beats picking one "healthy" mirror.
+ */
+async function rbGetJson<T>(path: string, params: Record<string, string> = {}): Promise<T> {
   const attempts = [...MIRRORS, "https://all.api.radio-browser.info", ...MIRRORS];
 
   let lastError: unknown = null;
@@ -117,13 +121,16 @@ async function rbGet(path: string, params: Record<string, string>): Promise<RawS
         lastError = new Error(`status ${res.status}`);
         continue;
       }
-      const json = (await res.json()) as RawStation[];
-      if (Array.isArray(json)) return json;
+      return (await res.json()) as T;
     } catch (e) {
       lastError = e;
     }
   }
   throw lastError ?? new Error("Radio Browser unavailable");
+}
+
+async function rbGet(path: string, params: Record<string, string>): Promise<RawStation[]> {
+  return rbGetJson<RawStation[]>(path, params);
 }
 
 const BASE_PARAMS: Record<string, string> = {
@@ -198,6 +205,26 @@ export interface RadioCountry {
   stationcount: number;
 }
 
+/**
+ * Russian labels for the countries our listeners actually pick — the API only
+ * ships English names ("The Russian Federation"), which looks alien in a RU UI.
+ * Unknown codes fall back to the English name.
+ */
+const COUNTRY_RU: Record<string, string> = {
+  RU: "Россия", UA: "Украина", BY: "Беларусь", KZ: "Казахстан", UZ: "Узбекистан",
+  AZ: "Азербайджан", AM: "Армения", GE: "Грузия", MD: "Молдова", KG: "Кыргызстан",
+  TJ: "Таджикистан", TM: "Туркменистан", US: "США", GB: "Великобритания", DE: "Германия",
+  FR: "Франция", IT: "Италия", ES: "Испания", PL: "Польша", TR: "Турция",
+  BR: "Бразилия", MX: "Мексика", CA: "Канада", AU: "Австралия", NL: "Нидерланды",
+  BE: "Бельгия", AT: "Австрия", CH: "Швейцария", SE: "Швеция", NO: "Норвегия",
+  DK: "Дания", FI: "Финляндия", GR: "Греция", PT: "Португалия", CZ: "Чехия",
+  SK: "Словакия", HU: "Венгрия", RO: "Румыния", BG: "Болгария", RS: "Сербия",
+  HR: "Хорватия", IL: "Израиль", AE: "ОАЭ", SA: "Саудовская Аравия", EG: "Египет",
+  IN: "Индия", CN: "Китай", JP: "Япония", KR: "Южная Корея", TH: "Таиланд",
+  ID: "Индонезия", VN: "Вьетнам", AR: "Аргентина", CL: "Чили", CO: "Колумбия",
+  IE: "Ирландия", LV: "Латвия", LT: "Литва", EE: "Эстония", CY: "Кипр",
+};
+
 const countryStore = globalThis as unknown as { __volnaCountries?: { at: number; value: RadioCountry[] } | null };
 
 /** Countries with the most playable stations, for the radio country filter. */
@@ -205,30 +232,32 @@ export async function radioCountries(): Promise<RadioCountry[]> {
   const hit = countryStore.__volnaCountries;
   if (hit && Date.now() - hit.at < TTL) return hit.value;
 
+  // same aggressive mirror rotation as the station endpoints — one dead
+  // mirror must not blank out the whole country filter
   let raw: RawCountry[] = [];
-  for (const mirror of MIRRORS) {
-    try {
-      const res = await fetch(`${mirror}/json/countries`, {
-        signal: AbortSignal.timeout(5000),
-        cache: "no-store",
-        headers: { Accept: "application/json", "User-Agent": "VOLNA-FreeMusic/1.0 (music mini app proxy)" },
-      });
-      if (res.ok) {
-        raw = (await res.json()) as RawCountry[];
-        break;
-      }
-    } catch {
-      // try the next mirror
-    }
+  try {
+    raw = await rbGetJson<RawCountry[]>("/json/countries");
+  } catch {
+    raw = [];
   }
 
   const value = raw
     .filter((c) => c.iso_3166_1 && c.name && (c.stationcount ?? 0) > 0)
     .sort((a, b) => (b.stationcount ?? 0) - (a.stationcount ?? 0))
     .slice(0, 60)
-    .map((c) => ({ code: c.iso_3166_1!, name: c.name!, stationcount: c.stationcount ?? 0 }));
+    .map((c) => ({
+      code: c.iso_3166_1!,
+      name: COUNTRY_RU[c.iso_3166_1!] ?? c.name!,
+      stationcount: c.stationcount ?? 0,
+    }));
 
-  countryStore.__volnaCountries = { at: Date.now(), value };
+  // an empty answer is a temporary upstream failure, not a fact about the
+  // world — never pin it in the cache, retry on the next request instead
+  if (value.length > 0) {
+    countryStore.__volnaCountries = { at: Date.now(), value };
+  } else {
+    countryStore.__volnaCountries = null;
+  }
   return value;
 }
 

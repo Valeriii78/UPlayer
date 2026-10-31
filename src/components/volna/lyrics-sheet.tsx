@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { fetchLyrics, LyricLine, parseLrc } from "@/lib/lrclib";
+import { fetchLyrics, LrcRecord, LyricLine, parseLrc } from "@/lib/lrclib";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 

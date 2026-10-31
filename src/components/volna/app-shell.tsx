@@ -63,28 +63,40 @@ export function AppShell() {
     }
   }, [error]);
 
-  // sleep timer ticks: stop or start playback when the deadline passes
+  // sleep timer ticks: stop or start playback when the deadline passes.
+  // setInterval alone is throttled/frozen when a phone screen goes off — and a
+  // sleep timer is set exactly at that moment — so the check also rides the
+  // audio element's timeupdate (media events keep firing while audio plays)
+  // and runs once more as soon as the webview becomes visible again.
   useEffect(() => {
     if (!sleepStopAt && !sleepStartAt) return;
-    const id = setInterval(() => {
+    const tick = () => {
       const now = Date.now();
       const s = usePlayer.getState();
-      const a = (window as unknown as { __volnaAudio?: HTMLAudioElement }).__volnaAudio;
       if (s.sleepStopAt && now >= s.sleepStopAt) {
-        a?.pause();
+        // pauses BOTH backends: YouTube iframe and the audio element
+        s.pauseForTimer();
         s.setSleepStop(null);
         toast(t("timer_canceled"));
       }
       if (s.sleepStartAt && now >= s.sleepStartAt) {
-        if (a && s.current) {
-          void a.play().catch(() => undefined);
-        } else if (s.queue.length > 0) {
-          s.playQueueAt(s.queue, Math.max(0, s.index));
-        }
         s.setSleepStart(null);
+        s.startForTimer();
+        toast(t("timer_started"));
       }
-    }, 1000);
-    return () => clearInterval(id);
+    };
+    const id = setInterval(tick, 1000);
+    const a = (window as unknown as { __volnaAudio?: HTMLAudioElement }).__volnaAudio;
+    a?.addEventListener("timeupdate", tick);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(id);
+      a?.removeEventListener("timeupdate", tick);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [sleepStopAt, sleepStartAt, t]);
 
   // single dark theme — the Telegram header is always dark, in sync with the app

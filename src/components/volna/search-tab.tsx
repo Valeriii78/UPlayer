@@ -7,7 +7,7 @@ import { AUDIUS_GENRES, fetchTrending, searchTracks, genreLabel } from "@/lib/au
 import { archivePopular, searchArchive } from "@/lib/archive-client";
 import { jamendoPopular, probeJamendo, searchJamendo } from "@/lib/jamendo-client";
 import { probeSoundCloud, searchSoundCloud, soundCloudPopular } from "@/lib/soundcloud-client";
-import { deezerChart, probeDeezer, searchDeezer, searchDeezerArtist } from "@/lib/deezer-client";
+import { deezerChart, searchDeezer, searchDeezerArtist } from "@/lib/deezer-client";
 import { probeYoutube, searchYoutube } from "@/lib/youtube-client";
 import { resolveLink } from "@/lib/resolve-link";
 import { TrackRow } from "@/components/volna/track-row";
@@ -64,7 +64,6 @@ export function SearchTab() {
 
   const [jamendoOn, setJamendoOn] = useState(false);
   const [scOn, setScOn] = useState(false);
-  const [dzOn, setDzOn] = useState(false);
   const [ytOn, setYtOn] = useState(false);
   const [raw, setRaw] = useState("");
   const [query, setQuery] = useState("");
@@ -81,11 +80,15 @@ export function SearchTab() {
   const abortRef = useRef<AbortController | null>(null);
 
   // Runtime availability probes — decide which catalogs join the search under the hood.
+  // NOTE: Deezer has no probe on purpose — api.deezer.com is called by the
+  // BROWSER directly (our server IP is banned by Akamai, users' phones are
+  // not), so a server-side probe would hide a source that works fine on the
+  // device. If Deezer fails on the device, it honestly lands in the
+  // "Временно недоступны" line instead.
   useEffect(() => {
     let cancelled = false;
     probeJamendo().then((on) => !cancelled && setJamendoOn(on)).catch(() => undefined);
     probeSoundCloud().then((on) => !cancelled && setScOn(on)).catch(() => undefined);
-    probeDeezer().then((on) => !cancelled && setDzOn(on)).catch(() => undefined);
     probeYoutube().then((on) => !cancelled && setYtOn(on)).catch(() => undefined);
     try {
       const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? "[]") as string[];
@@ -143,7 +146,7 @@ export function SearchTab() {
         ...(scOn ? [{ id: "soundcloud" as const, label: SOURCE_LABELS.soundcloud, run: searchSoundCloud(q, 25) }] : []),
         ...(ytOn ? [{ id: "youtube" as const, label: SOURCE_LABELS.youtube, run: searchYoutube(q, 25) }] : []),
         ...(jamendoOn ? [{ id: "jamendo" as const, label: SOURCE_LABELS.jamendo, run: searchJamendo(q, 20) }] : []),
-        ...(dzOn ? [{ id: "deezer" as const, label: SOURCE_LABELS.deezer, run: searchDeezer(q, 25) }] : []),
+        { id: "deezer", label: SOURCE_LABELS.deezer, run: searchDeezer(q, 25) },
         { id: "archive", label: SOURCE_LABELS.archive, run: searchArchive(q, 12) },
       ];
       Promise.allSettled(entries.map((e) => e.run)).then((settled) => {
@@ -177,7 +180,7 @@ export function SearchTab() {
     return () => {
       clearTimeout(t2);
     };
-  }, [raw, scOn, ytOn, jamendoOn, dzOn]);
+  }, [raw, scOn, ytOn, jamendoOn]);
 
   // popular picks shown when the input is empty — merged across live sources
   useEffect(() => {
@@ -187,7 +190,7 @@ export function SearchTab() {
       ...(scOn ? [soundCloudPopular(10)] : []),
       ...(ytOn ? [searchYoutube("top hits", 10)] : []),
       ...(jamendoOn ? [jamendoPopular(10)] : []),
-      ...(dzOn ? [deezerChart(10)] : []),
+      deezerChart(10),
       archivePopular(10),
     ];
     Promise.allSettled(requests)
@@ -200,7 +203,7 @@ export function SearchTab() {
     return () => {
       cancelled = true;
     };
-  }, [scOn, ytOn, jamendoOn, dzOn]);
+  }, [scOn, ytOn, jamendoOn]);
 
   const pasteFromClipboard = async () => {
     haptic("light");

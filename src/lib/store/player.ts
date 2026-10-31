@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { Track } from "@/lib/types";
-import { searchTracks } from "@/lib/audius-client";
+import { fetchTrending, searchTracks } from "@/lib/audius-client";
 import { resolveArchivePlayback } from "@/lib/archive-client";
 import { YtController, getYtController } from "@/lib/yt-embed";
 import { useLibrary } from "@/lib/store/library";
@@ -68,6 +68,10 @@ interface PlayerState {
   setSleepStart: (minutes: number | null) => void;
   /** delayed start at an exact wall-clock moment (alarm HH:MM) */
   setSleepStartAt: (ts: number | null) => void;
+  /** sleep timer: pause BOTH backends (YouTube iframe + HTML audio) */
+  pauseForTimer: () => void;
+  /** alarm/delayed start: resume current, restart the queue, or boot a fallback mix */
+  startForTimer: () => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -700,5 +704,66 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     setSleepStart: (minutes) =>
       set({ sleepStartAt: minutes ? Date.now() + minutes * 60_000 : null }),
     setSleepStartAt: (ts) => set({ sleepStartAt: ts }),
+
+    pauseForTimer: () => {
+      const s = get();
+      // the YouTube iframe keeps playing on its own — silence it explicitly
+      if (s.current?.source === "youtube") {
+        const yt = ytOf();
+        try {
+          yt?.pause();
+        } catch {
+          /* not created yet */
+        }
+      }
+      const a = audioOf();
+      try {
+        a?.pause();
+      } catch {
+        /* nothing loaded */
+      }
+      set({ isPlaying: false });
+    },
+
+    startForTimer: () => {
+      const s = get();
+      if (s.current) {
+        if (s.current.source === "youtube") {
+          const yt = ytOf();
+          if (yt) {
+            yt.play();
+            set({ isPlaying: true });
+            return;
+          }
+        } else {
+          const a = audioOf();
+          if (a) {
+            void a.play().catch(() => set({ isPlaying: false }));
+            return;
+          }
+        }
+      }
+      if (s.queue.length > 0) {
+        s.playQueueAt(s.queue, Math.max(0, s.index));
+        return;
+      }
+      // nothing was loaded — the alarm still has to play something:
+      // boot a fresh trending mix (best-effort, silent on failure)
+      void (async () => {
+        try {
+          const tracks = await fetchTrending({ limit: 10 });
+          if (tracks.length && !usePlayer.getState().current) {
+            usePlayer.getState().playTrack(tracks[0], tracks);
+          }
+        } catch {
+          // offline — nothing to start
+        }
+      })();
+    },
   };
 });
+
+// diagnostics/testing hook (same pattern as __volnaAudio)
+if (typeof window !== "undefined") {
+  (window as unknown as { __volnaPlayer?: typeof usePlayer }).__volnaPlayer = usePlayer;
+}
