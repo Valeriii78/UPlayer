@@ -7,6 +7,8 @@ set -e
 cd /home/z/my-project
 
 if [ "$1" == "--build" ]; then
+  # stamp the build so the running version is identifiable in the Profile tab
+  printf 'export const BUILD_STAMP = "%s";\n' "$(TZ=Europe/Kiev date '+%d.%m %H:%M')" > src/lib/build-info.ts
   npx next build
 fi
 

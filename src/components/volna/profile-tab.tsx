@@ -6,6 +6,7 @@ import { genreLabel } from "@/lib/audius-client";
 import { useLibrary } from "@/lib/store/library";
 import { usePlayer } from "@/lib/store/player";
 import { useT } from "@/lib/i18n";
+import { BUILD_STAMP } from "@/lib/build-info";
 import { doneCount, useAchievements } from "@/lib/achievements";
 import { getTgUser, haptic, openLink } from "@/lib/telegram";
 import { SettingsSheet } from "@/components/volna/settings-sheet";
@@ -185,7 +186,7 @@ export function ProfileTab() {
 
       <p className="flex items-center justify-center gap-1.5 pb-2 text-center text-[11.5px] text-white/25">
         <Sparkles className="h-3.5 w-3.5" />
-        ВОЛНА · {done > 0 ? `${done} ${t("profile_achievements").toLowerCase()}` : t("app_tagline")}
+        ВОЛНА · build {BUILD_STAMP} · {done > 0 ? `${done} ${t("profile_achievements").toLowerCase()}` : t("app_tagline")}
       </p>
 
       <SettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />

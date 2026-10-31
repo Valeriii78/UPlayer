@@ -21,7 +21,9 @@ export const dynamic = "force-dynamic";
  */
 
 const LRC = "https://lrclib.net/api";
-const TTL = 6 * 60 * 60 * 1000; // 6h
+const TTL = 6 * 60 * 60 * 1000; // found — 6h
+const NULL_TTL = 10 * 60 * 1000; // not found — 10 min only: a provider outage
+// must not pin «текст не найден» for hours
 const cache = new Map<string, { at: number; body: LyricsPayload | null }>();
 
 interface LyricsPayload {
@@ -137,9 +139,14 @@ export async function GET(request: NextRequest) {
   const key = `${artist.toLowerCase()}|${title.toLowerCase()}|${duration}`;
 
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < TTL) {
+  const ttl = hit?.body ? TTL : NULL_TTL;
+  if (hit && Date.now() - hit.at < ttl) {
     return NextResponse.json(hit.body, {
-      headers: { "Cache-Control": "public, max-age=3600" },
+      // found lyrics are stable — cache a day; «not found» must never stick,
+      // a shared cache would otherwise pin the miss for an hour
+      headers: {
+        "Cache-Control": hit.body ? "public, max-age=86400" : "no-store",
+      },
     });
   }
 
@@ -153,6 +160,6 @@ export async function GET(request: NextRequest) {
   }
 
   return NextResponse.json(body, {
-    headers: { "Cache-Control": "public, max-age=3600" },
+    headers: { "Cache-Control": body ? "public, max-age=86400" : "no-store" },
   });
 }

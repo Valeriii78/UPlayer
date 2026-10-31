@@ -7,6 +7,21 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: true,
   },
   reactStrictMode: false,
+  // The prerendered document used to be served with `s-maxage=31536000`,
+  // which let shared caches (gateway, Telegram webview) pin an old HTML for
+  // a year — devices then kept running a stale client bundle even after
+  // rebuilds ("Light версия", «тексты не работают»). The document must always
+  // be revalidated; _next/static chunks stay content-hashed + immutable.
+  async headers() {
+    return [
+      {
+        source: "/",
+        headers: [
+          { key: "Cache-Control", value: "no-store, must-revalidate" },
+        ],
+      },
+    ];
+  },
 };
 
 export default nextConfig;
