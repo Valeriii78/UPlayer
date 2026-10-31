@@ -1,10 +1,10 @@
 "use client";
 
-import { Home, Library, ListMusic, Radio, Search } from "lucide-react";
+import { Home, Library, ListMusic, Radio, Search, User } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-export type TabId = "home" | "search" | "radio" | "library" | "playlists";
+export type TabId = "home" | "search" | "radio" | "library" | "playlists" | "profile";
 
 const TAB_ICONS: Record<TabId, typeof Home> = {
   home: Home,
@@ -12,6 +12,7 @@ const TAB_ICONS: Record<TabId, typeof Home> = {
   radio: Radio,
   library: Library,
   playlists: ListMusic,
+  profile: User,
 };
 
 const LABEL_KEYS: Record<TabId, string> = {
@@ -20,9 +21,10 @@ const LABEL_KEYS: Record<TabId, string> = {
   radio: "tab_radio",
   library: "tab_library",
   playlists: "tab_playlists",
+  profile: "tab_profile",
 };
 
-const TAB_ORDER: TabId[] = ["home", "search", "radio", "library", "playlists"];
+const TAB_ORDER: TabId[] = ["home", "search", "radio", "library", "playlists", "profile"];
 
 interface TabBarProps {
   active: TabId;
@@ -42,7 +44,7 @@ export function TabBar({ active, onChange, className }: TabBarProps) {
         className
       )}
     >
-      <div className="mx-auto grid max-w-[520px] grid-cols-5">
+      <div className="mx-auto grid max-w-[520px] grid-cols-6">
         {TAB_ORDER.map((id) => {
           const Icon = TAB_ICONS[id];
           const isActive = active === id;
@@ -66,7 +68,7 @@ export function TabBar({ active, onChange, className }: TabBarProps) {
               />
               <span
                 className={cn(
-                  "text-[10px] font-medium tracking-wide transition-colors",
+                  "text-[9.5px] font-medium tracking-wide transition-colors",
                   isActive ? "text-white" : "text-white/40"
                 )}
               >

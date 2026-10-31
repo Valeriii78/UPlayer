@@ -124,6 +124,14 @@ function TrackRowImpl({ track, queue, rank, highlight = false, onRemove }: Track
           {track.artist}
           {track.genre && !track.live ? ` · ${genreLabel(track.genre)}` : ""}
         </p>
+        {/* optional album · year — only when the catalog really has an album;
+            never the uploader's nickname, never the upload date */}
+        {track.album && (
+          <p className="truncate text-[12px] leading-tight text-white/35 mt-0.5">
+            {track.album}
+            {track.releaseDate?.slice(0, 4) ? ` · ${track.releaseDate.slice(0, 4)}` : ""}
+          </p>
+        )}
         {(track.source !== "audius" || track.previewOnly) && (
           <div className="mt-1 flex flex-wrap items-center gap-1">
             {track.source !== "audius" && (() => {

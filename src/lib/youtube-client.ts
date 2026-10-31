@@ -1,4 +1,4 @@
-import { Track } from "@/lib/types";
+import { Track, splitArtistTitle } from "@/lib/types";
 import type { YoutubeSong } from "@/lib/youtube";
 
 /** Client-side access to the YouTube source via our /api/youtube proxy. */
@@ -16,12 +16,15 @@ async function getJson<T>(path: string, params?: Record<string, string | number 
 }
 
 function toTrack(song: YoutubeSong): Track {
+  // "Artist - Title" in the video title beats the channel nickname:
+  // users want the performer, not the uploader's channel name.
+  const names = splitArtistTitle(song.title, song.uploader || "YouTube");
   return {
     id: `yt:${song.videoId}`,
     source: "youtube",
     nativeId: song.videoId,
-    title: song.title,
-    artist: song.uploader,
+    title: names.title,
+    artist: names.artist,
     artistId: song.uploaderUrl,
     artworkSmall: song.thumbnail,
     artworkLarge: song.thumbnail,

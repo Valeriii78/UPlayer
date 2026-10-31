@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { Track } from "@/lib/types";
+import { searchTracks } from "@/lib/audius-client";
 import { resolveArchivePlayback } from "@/lib/archive-client";
 import { YtController, getYtController } from "@/lib/yt-embed";
 import { useLibrary } from "@/lib/store/library";
@@ -65,6 +66,8 @@ interface PlayerState {
   setRoomOpen: (open: boolean) => void;
   setSleepStop: (minutes: number | null) => void;
   setSleepStart: (minutes: number | null) => void;
+  /** delayed start at an exact wall-clock moment (alarm HH:MM) */
+  setSleepStartAt: (ts: number | null) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -286,6 +289,15 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     if (track.source === "archive" && track.archiveIdentifier) {
       const info = await resolveArchivePlayback(track.archiveIdentifier);
       return { ...track, streamUrl: info.streamUrl, duration: info.duration || track.duration };
+    }
+    // Apple-chart entries without a resolved preview: the chart is a reference
+    // catalog — play the best match from our own sources instead of failing.
+    if (track.source === "itunes" && track.title) {
+      const found = await searchTracks(`${track.artist} ${track.title}`, 3).catch(() => [] as Track[]);
+      const hit = found[0];
+      if (hit?.streamUrl) {
+        return { ...track, streamUrl: hit.streamUrl, duration: hit.duration || track.duration, previewOnly: false };
+      }
     }
     return track;
   };
@@ -607,5 +619,6 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       set({ sleepStopAt: minutes ? Date.now() + minutes * 60_000 : null }),
     setSleepStart: (minutes) =>
       set({ sleepStartAt: minutes ? Date.now() + minutes * 60_000 : null }),
+    setSleepStartAt: (ts) => set({ sleepStartAt: ts }),
   };
 });

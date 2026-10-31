@@ -23,7 +23,8 @@ interface AppleSong {
   name: string;
   artworkUrl100?: string;
   url?: string;
-  genres?: string[];
+  // RSS ships genre objects ("Pop" etc.), not strings
+  genres?: Array<string | { name?: string }>;
   artistId?: number;
   artistUrl?: string;
 }
@@ -39,6 +40,7 @@ interface iTunesLookup {
     trackTimeMillis?: number;
     artworkUrl100?: string;
     collectionName?: string;
+    releaseDate?: string;
     trackId?: number;
   }>;
 }
@@ -94,6 +96,8 @@ export async function GET(request: NextRequest) {
 
     const tracks: Track[] = songs.map((s, i) => {
       const meta = byId.get(s.id);
+      const g0 = s.genres?.[0];
+      const genreName = typeof g0 === "string" ? g0 : g0?.name ?? null;
       return {
         id: `itunes:${country}:${s.id}`,
         source: "itunes",
@@ -101,14 +105,15 @@ export async function GET(request: NextRequest) {
         title: s.name,
         artist: s.artistName,
         artistId: String(s.artistId ?? ""),
+        album: meta?.collectionName ?? null,
         artworkSmall: art(s.artworkUrl100) || null,
         artworkLarge: art(meta?.artworkUrl100) || art(s.artworkUrl100) || null,
         duration: meta?.trackTimeMillis ? Math.round(meta.trackTimeMillis / 1000) : 30,
-        genre: s.genres?.[0] ?? null,
+        genre: genreName,
         mood: null,
         playCount: 0,
         favoriteCount: 0,
-        releaseDate: null,
+        releaseDate: meta?.releaseDate ?? null,
         createdAt: null,
         streamUrl: meta?.previewUrl ?? "",
         permalink: s.url ?? null,

@@ -26,7 +26,6 @@ export function AppShell() {
   const [tab, setTab] = useState<TabId>("home");
   const [waveSignal, setWaveSignal] = useState(0);
   const [waveOpen, setWaveOpen] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
   const [tgScheme, setTgScheme] = useState<"dark" | "light" | null>(null);
 
   const themeChoice = useSettings((s) => s.theme);
@@ -158,10 +157,13 @@ export function AppShell() {
           <RadioTab />
         </div>
         <div className={tab === "library" ? "block" : "hidden"}>
-          <LibraryTab onOpenProfile={() => setProfileOpen(true)} />
+          <LibraryTab onOpenProfile={() => setTab("profile")} />
         </div>
         <div className={tab === "playlists" ? "block" : "hidden"}>
           <PlaylistsTab />
+        </div>
+        <div className={tab === "profile" ? "block" : "hidden"}>
+          <ProfileTab />
         </div>
       </main>
 
@@ -187,27 +189,8 @@ export function AppShell() {
         </div>
       )}
 
-      {/* Profile & achievements — overlay from the library */}
-      {profileOpen && (
-        <div className="absolute inset-0 z-40 flex flex-col bg-[#0B0B0F]">
-          <div className="flex items-center justify-between px-4 pb-1 pt-3">
-            <span className="text-[12px] font-semibold uppercase tracking-[0.18em] text-white/40">
-              {t("tab_profile")}
-            </span>
-            <button
-              type="button"
-              aria-label="Закрыть профиль"
-              onClick={() => setProfileOpen(false)}
-              className="rounded-full border border-white/[0.08] bg-white/[0.04] p-2 text-white/70 transition-colors hover:text-white"
-            >
-              <X className="h-[18px] w-[18px]" />
-            </button>
-          </div>
-          <div className="volna-scroll flex-1 overflow-y-auto pb-[120px]">
-            <ProfileTab />
-          </div>
-        </div>
-      )}
+      {/* Profile lives in the tab bar now (6th tab) — the trophy button
+          in the library jumps straight to it via onOpenProfile. */}
 
       {/* Players & nav */}
       <MiniPlayer />

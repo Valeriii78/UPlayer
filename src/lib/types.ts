@@ -23,6 +23,8 @@ export interface Track {
   title: string;
   artist: string;
   artistId: string;
+  /** album name when the source catalog provides it (Apple charts etc.) */
+  album?: string | null;
   artworkSmall: string | null;
   artworkLarge: string | null;
   duration: number;
@@ -72,13 +74,33 @@ export interface RawAudiusTrack {
   stem_of?: unknown;
 }
 
+/**
+ * Re-uploaded tracks often carry titles like "Modern Talking - Brother Louie",
+ * while the uploader's nickname (which must NOT surface as the artist) is the
+ * profile name. If the title carries an "Artist - Title" prefix, the artist
+ * part wins; otherwise the source-provided name is kept.
+ */
+export function splitArtistTitle(rawTitle: string, fallbackArtist: string): { title: string; artist: string } {
+  const raw = (rawTitle ?? "").trim();
+  const m = raw.match(/^(.{2,80}?)\s+[–—-]\s+(.+)$/);
+  if (!m) return { title: raw, artist: fallbackArtist };
+  const artist = m[1].trim();
+  const title = m[2].trim();
+  if (!artist || !title) return { title: raw, artist: fallbackArtist };
+  // "Track - Remix" style tails are still titles, not artists — the non-greedy
+  // prefix already handles that, but guard against separator-only strings.
+  if (/^(feat|ft|remix|mix|edit|cover)\b/i.test(artist)) return { title: raw, artist: fallbackArtist };
+  return { title, artist };
+}
+
 export function normalizeTrack(raw: RawAudiusTrack): Track {
   const art = raw.artwork ?? {};
+  const names = splitArtistTitle(raw.title ?? "", raw.user?.name || raw.user?.handle || "Неизвестный артист");
   return {
     id: raw.id,
     source: "audius",
-    title: raw.title ?? "Без названия",
-    artist: raw.user?.name || raw.user?.handle || "Неизвестный артист",
+    title: names.title || "Без названия",
+    artist: names.artist,
     artistId: raw.user?.id ?? "",
     artworkSmall: art["150x150"] ?? art["480x480"] ?? art["1000x1000"] ?? null,
     artworkLarge: art["1000x1000"] ?? art["480x480"] ?? art["150x150"] ?? null,

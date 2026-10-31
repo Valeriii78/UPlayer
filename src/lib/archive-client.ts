@@ -1,4 +1,4 @@
-import { Track } from "@/lib/types";
+import { Track, splitArtistTitle } from "@/lib/types";
 import type { ArchiveSearchDoc } from "@/lib/archive";
 
 /** Client-side access to the Internet Archive source via our /api/archive proxy. */
@@ -16,12 +16,17 @@ async function getJson<T>(path: string, params?: Record<string, string | number 
 }
 
 function toTrack(doc: ArchiveSearchDoc): Track {
+  // the real creator wins; "Artist - Title" from the item name is the fallback;
+  // the uploader/collection nickname must never surface as the performer
+  const names = doc.creators[0]
+    ? { title: doc.title, artist: doc.creators[0] }
+    : splitArtistTitle(doc.title, "Неизвестный исполнитель");
   return {
     id: `arxiv:${doc.identifier}`,
     source: "archive",
     archiveIdentifier: doc.identifier,
-    title: doc.title,
-    artist: doc.creators[0] ?? "Неизвестный исполнитель",
+    title: names.title,
+    artist: names.artist,
     artistId: doc.creators[0] ?? "",
     artworkSmall: `https://archive.org/services/img/${encodeURIComponent(doc.identifier)}`,
     artworkLarge: `https://archive.org/services/img/${encodeURIComponent(doc.identifier)}`,

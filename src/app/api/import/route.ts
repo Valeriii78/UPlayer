@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { NextRequest, NextResponse } from "next/server";
-import { Track } from "@/lib/types";
+import { Track, splitArtistTitle } from "@/lib/types";
 import { scResolveUrl } from "@/lib/soundcloud";
 import { toSCTrack } from "@/lib/soundcloud-client";
 
@@ -44,12 +44,13 @@ function ytId(url: URL): string | null {
 }
 
 function ytTrack(id: string, title: string, uploader: string, duration: number, thumb: string): Track {
+  const names = splitArtistTitle(title, uploader || "YouTube");
   return {
     id: `yt:${id}`,
     source: "youtube",
     nativeId: id,
-    title,
-    artist: uploader,
+    title: names.title,
+    artist: names.artist,
     artistId: "",
     artworkSmall: thumb,
     artworkLarge: thumb,
@@ -161,7 +162,7 @@ async function importAudius(url: URL, slug: string): Promise<{ name: string; tra
       source: "audius",
       nativeId: raw.id,
       title: raw.title ?? "Без названия",
-      artist: raw.user?.name || raw.user?.handle || "Неизвестный артист",
+      artist: splitArtistTitle(raw.title ?? "", raw.user?.name || raw.user?.handle || "Неизвестный артист").artist,
       artistId: raw.user?.id ?? "",
       artworkSmall: art["150x150"] ?? art["480x480"] ?? null,
       artworkLarge: art["1000x1000"] ?? art["480x480"] ?? null,

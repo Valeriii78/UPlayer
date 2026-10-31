@@ -244,41 +244,7 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
         )}
       </section>
 
-      {/* Fresh / underground */}
-      {!loading && fresh.length > 0 && (
-        <section aria-label="Новинки">
-          <h2 className="mb-3 flex items-center gap-2 text-[17px] font-semibold text-white">
-            <Sparkles className="h-5 w-5 text-blue-400" />
-            {t("home_new")}
-          </h2>
-          <div className="scrollbar-none -mx-4 flex gap-3 overflow-x-auto px-4 pb-2">
-            {fresh.map((track) => (
-              <button
-                key={track.id}
-                type="button"
-                onClick={() => playTrack(track, fresh)}
-                className="group w-[132px] shrink-0 text-left focus-visible:outline-none"
-              >
-                <div className="relative">
-                  <Artwork
-                    src={track.artworkSmall}
-                    alt={track.title}
-                    rounded="rounded-2xl"
-                    className="aspect-square w-full border border-white/[0.06] transition-transform group-active:scale-[0.97]"
-                  />
-                  <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/45 opacity-0 transition-opacity group-hover:opacity-100">
-                    <Play className="h-7 w-7 text-white" fill="currentColor" />
-                  </div>
-                </div>
-                <p className="mt-2 truncate text-[13px] font-medium text-white">{track.title}</p>
-                <p className="truncate text-[12px] text-white/45">{track.artist}</p>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Real tops by country (Apple Music RSS) */}
+      {/* Real tops by country (Apple Music RSS) — official charts, no inventions */}
       <section aria-label={t("home_by_country")}>
         <h2 className="mb-3 flex items-center gap-2 text-[17px] font-semibold text-white">
           <Globe className="h-5 w-5 text-sky-400" />
@@ -320,6 +286,40 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
           </p>
         )}
       </section>
+
+      {/* Fresh / underground */}
+      {!loading && fresh.length > 0 && (
+        <section aria-label="Новинки">
+          <h2 className="mb-3 flex items-center gap-2 text-[17px] font-semibold text-white">
+            <Sparkles className="h-5 w-5 text-blue-400" />
+            {t("home_new")}
+          </h2>
+          <div className="scrollbar-none -mx-4 flex gap-3 overflow-x-auto px-4 pb-2">
+            {fresh.map((track) => (
+              <button
+                key={track.id}
+                type="button"
+                onClick={() => playTrack(track, fresh)}
+                className="group w-[132px] shrink-0 text-left focus-visible:outline-none"
+              >
+                <div className="relative">
+                  <Artwork
+                    src={track.artworkSmall}
+                    alt={track.title}
+                    rounded="rounded-2xl"
+                    className="aspect-square w-full border border-white/[0.06] transition-transform group-active:scale-[0.97]"
+                  />
+                  <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/45 opacity-0 transition-opacity group-hover:opacity-100">
+                    <Play className="h-7 w-7 text-white" fill="currentColor" />
+                  </div>
+                </div>
+                <p className="mt-2 truncate text-[13px] font-medium text-white">{track.title}</p>
+                <p className="truncate text-[12px] text-white/45">{track.artist}</p>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Live radio */}
       {stations.length > 0 && (
