@@ -60,6 +60,7 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
   const country = chartCountry === "auto" ? autoCountry : chartCountry;
   const [countryTracks, setCountryTracks] = useState<Track[]>([]);
   const [countryLoading, setCountryLoading] = useState(true);
+  const [chartUpdated, setChartUpdated] = useState<string | null>(null);
   const countrySeq = useRef(0);
 
   const playTrack = usePlayer((s) => s.playTrack);
@@ -102,22 +103,25 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
     if (!mounted) return;
     if (country === "world") {
       setCountryTracks([]);
+      setChartUpdated(null);
       setCountryLoading(false);
       return;
     }
     let cancelled = false;
     const seq = ++countrySeq.current;
     setCountryLoading(true);
-    fetch(`/api/apple/chart?country=${country}&limit=20`)
+    fetch(`/api/apple/chart?country=${country}&limit=20&v=2`)
       .then((r) => (r.ok ? r.json() : { tracks: [] }))
-      .then((j: { tracks?: Track[] }) => {
+      .then((j: { tracks?: Track[]; updated?: string | null }) => {
         if (cancelled || seq !== countrySeq.current) return;
         setCountryTracks(j.tracks ?? []);
+        setChartUpdated(j.updated ?? null);
         setCountryLoading(false);
       })
       .catch(() => {
         if (!cancelled && seq === countrySeq.current) {
           setCountryTracks([]);
+          setChartUpdated(null);
           setCountryLoading(false);
         }
       });
@@ -192,7 +196,17 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
           <Globe className="h-5 w-5 text-sky-400" />
           {t("home_by_country")}
         </h2>
-        <p className="mb-3 mt-0.5 text-[12px] text-white/35">{t("home_country_source")}</p>
+        <p className="mb-3 mt-0.5 text-[12px] text-white/35">
+          {chartUpdated
+            ? t("home_chart_updated").replace(
+                "{date}",
+                new Intl.DateTimeFormat(uiLang === "en" ? "en-GB" : uiLang, {
+                  day: "numeric",
+                  month: "short",
+                }).format(new Date(chartUpdated))
+              )
+            : t("home_country_source")}
+        </p>
         <div className="scrollbar-none -mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1">
           <GenreChip
             active={chartCountry === "auto"}

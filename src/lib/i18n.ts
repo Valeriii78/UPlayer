@@ -298,6 +298,7 @@ const ru: Record<string, string> = {
   home_country_global: "Мир",
   home_country_auto: "Ваша страна",
   home_country_source: "Официальный чарт Apple · обновляется автоматически",
+  home_chart_updated: "Обновлено {date}",
   lang_auto_telegram: "Авто · Telegram",
 };
 
@@ -582,6 +583,7 @@ const en: Record<string, string> = {
   home_country_global: "World",
   home_country_auto: "Your country",
   home_country_source: "Official Apple chart · updates automatically",
+  home_chart_updated: "Updated {date}",
   lang_auto_telegram: "Auto · Telegram",
 };
 
@@ -866,6 +868,7 @@ const az: Record<string, string> = {
   home_country_global: "Dünya",
   home_country_auto: "Ölkəniz",
   home_country_source: "Rəsmi Apple çartı · avtomatik yenilənir",
+  home_chart_updated: "Yeniləndi {date}",
   lang_auto_telegram: "Avtomatik · Telegram",
 };
 

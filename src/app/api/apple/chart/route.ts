@@ -6,20 +6,26 @@ export const dynamic = "force-dynamic";
 /**
  * Real per-country charts from Apple — no invented data.
  *
- * Primary:   iTunes RSS topsongs feed on itunes.apple.com
- *            /{country}/rss/topsongs/limit=100/json — reachable from most
- *            server networks and ships 30-second preview URLs inline.
- * Fallback:  Apple Music most-played RSS on rss.marketingtools.apple.com.
- * Enrich:    iTunes lookup API (album, real duration, release year).
+ * PRIMARY:  Apple Music "Top Songs" (most-played) — official, live chart.
+ *           https://rss.marketingtools.apple.com/api/v2/{country}/music/most-played/100/songs.json
+ *           Updated daily by Apple, reflects what is actually playing.
+ *           NOTE: the legacy itunes.apple.com/{country}/rss/topsongs feed is
+ *           FROZEN for several storefronts (e.g. UA stuck in 2023) — it must
+ *           never be the primary source.
+ * FALLBACK: legacy iTunes RSS topsongs (ships inline 30s previews) — only if
+ *           the primary feed is unreachable. The mirror
+ *           rss.applemarketingtools.com sometimes bounces 301/502, so we
+ *           retry and keep the last good copy (stale-while-error).
+ * ENRICH:   iTunes lookup API (preview URL, real duration, album, year,
+ *           genre) — with &country= so local-catalog tracks resolve.
  *
- *   /api/apple/chart?country=ru&limit=25
+ *   /api/apple/chart?country=ua&limit=25
  *
- * The feed has no CORS headers, so it is proxied here and cached 1 hour.
+ * The feeds send no CORS headers, so they are proxied here and cached 1h.
  * Playback: 30-second previews (source "itunes").
  */
 
 const FEED_TTL_MS = 60 * 60 * 1000;
-const feedCache = new Map<string, { at: number; data: FeedSong[] }>();
 
 interface FeedSong {
   id: string;
@@ -34,13 +40,23 @@ interface FeedSong {
   durationMs?: number;
 }
 
+interface CachedFeed {
+  at: number;
+  songs: FeedSong[];
+  updated: string | null;
+  source: "top" | "legacy";
+}
+
+const feedCache = new Map<string, CachedFeed>();
+const lastGood = new Map<string, CachedFeed>();
+
 interface MarketingSong {
   artistName: string;
   id: string;
   name: string;
   artworkUrl100?: string;
   url?: string;
-  // marketingtools RSS ships genre objects ("Pop" etc.), not strings
+  releaseDate?: string;
   genres?: Array<string | { name?: string }>;
   artistId?: number;
   artistUrl?: string;
@@ -58,20 +74,69 @@ interface iTunesLookup {
     artworkUrl100?: string;
     collectionName?: string;
     releaseDate?: string;
+    primaryGenreName?: string;
     trackId?: number;
     artistId?: number;
   }>;
 }
 
+/* ------------------------------- helpers ------------------------------- */
+
+/** The Apple RSS CDN occasionally answers 301/502 on the first hit. */
+async function fetchWithRetry(url: string, attempts = 3): Promise<Response> {
+  let lastErr: unknown;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const res = await fetch(url, {
+        signal: AbortSignal.timeout(9000),
+        cache: "no-store",
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; VOLNA-Music/1.0)" },
+        redirect: "follow",
+      });
+      if (res.ok) return res;
+      lastErr = new Error(`HTTP ${res.status}`);
+    } catch (e) {
+      lastErr = e;
+    }
+    await new Promise((r) => setTimeout(r, 350 * (i + 1)));
+  }
+  throw lastErr instanceof Error ? lastErr : new Error("fetch failed");
+}
+
 /* ------------------------------- sources ------------------------------- */
 
-/** Legacy iTunes RSS — works on plain server networks, previews included. */
-async function fetchLegacyFeed(country: string): Promise<FeedSong[]> {
-  const res = await fetch(
-    `https://itunes.apple.com/${country}/rss/topsongs/limit=100/json`,
-    { signal: AbortSignal.timeout(9000), cache: "no-store" }
+/** Official live Apple Music "Top Songs" chart — the source of truth. */
+async function fetchTopSongsFeed(
+  country: string
+): Promise<{ songs: FeedSong[]; updated: string | null }> {
+  const res = await fetchWithRetry(
+    `https://rss.marketingtools.apple.com/api/v2/${country}/music/most-played/100/songs.json`
   );
-  if (!res.ok) throw new Error(`iTunes RSS failed: ${res.status}`);
+  const json = (await res.json()) as {
+    feed?: { updated?: string; results?: MarketingSong[] };
+  };
+  const songs = (json.feed?.results ?? []).flatMap((s) => {
+    if (!s.id || !s.name || !s.artistName) return [];
+    const g0 = s.genres?.[0];
+    return [{
+      id: String(s.id),
+      name: s.name,
+      artist: s.artistName,
+      artistId: s.artistId ? String(s.artistId) : undefined,
+      artwork: (s.artworkUrl100 ?? "").replace(/\/100x100bb\./, "/512x512bb.") || undefined,
+      releaseDate: s.releaseDate ?? null,
+      genre: typeof g0 === "string" ? g0 : g0?.name ?? null,
+    } satisfies FeedSong];
+  });
+  return { songs, updated: json.feed?.updated ?? null };
+}
+
+/** Legacy iTunes RSS — last-resort fallback (previews inline, may be stale). */
+async function fetchLegacyFeed(country: string): Promise<FeedSong[]> {
+  const res = await fetchWithRetry(
+    `https://itunes.apple.com/${country}/rss/topsongs/limit=100/json`,
+    2
+  );
   const json = (await res.json()) as {
     feed?: { entry?: Array<Record<string, unknown>> };
   };
@@ -120,40 +185,42 @@ async function fetchLegacyFeed(country: string): Promise<FeedSong[]> {
   });
 }
 
-/** Apple Music most-played feed — fallback when itunes.apple.com is blocked. */
-async function fetchMarketingFeed(country: string): Promise<FeedSong[]> {
-  const res = await fetch(
-    `https://rss.marketingtools.apple.com/api/v2/${country}/music/most-played/100/songs.json`,
-    { signal: AbortSignal.timeout(9000), cache: "no-store" }
-  );
-  if (!res.ok) throw new Error(`Apple feed failed: ${res.status}`);
-  const json = (await res.json()) as { feed?: { results?: MarketingSong[] } };
-  return (json.feed?.results ?? []).map((s) => {
-    const g0 = s.genres?.[0];
-    return {
-      id: s.id,
-      name: s.name,
-      artist: s.artistName,
-      artistId: s.artistId ? String(s.artistId) : undefined,
-      artwork: (s.artworkUrl100 ?? "").replace(/\/100x100bb\./, "/512x512bb.") || undefined,
-    } satisfies FeedSong;
-  });
-}
-
-async function fetchFeed(country: string): Promise<FeedSong[]> {
+async function fetchFeed(country: string): Promise<CachedFeed> {
   const key = country.toLowerCase();
   const hit = feedCache.get(key);
-  if (hit && Date.now() - hit.at < FEED_TTL_MS) return hit.data;
+  if (hit && Date.now() - hit.at < FEED_TTL_MS) return hit;
 
-  let data: FeedSong[];
+  // 1) official live chart
   try {
-    data = await fetchLegacyFeed(key);
+    const { songs, updated } = await fetchTopSongsFeed(key);
+    if (songs.length > 0) {
+      const entry: CachedFeed = { at: Date.now(), songs, updated, source: "top" };
+      feedCache.set(key, entry);
+      lastGood.set(key, entry);
+      return entry;
+    }
   } catch {
-    data = await fetchMarketingFeed(key);
+    /* fall through */
   }
-  if (data.length === 0) throw new Error("empty feed");
-  feedCache.set(key, { at: Date.now(), data });
-  return data;
+
+  // 2) legacy RSS fallback
+  try {
+    const songs = await fetchLegacyFeed(key);
+    if (songs.length > 0) {
+      const entry: CachedFeed = { at: Date.now(), songs, updated: null, source: "legacy" };
+      feedCache.set(key, entry);
+      lastGood.set(key, entry);
+      return entry;
+    }
+  } catch {
+    /* fall through */
+  }
+
+  // 3) last good copy, even if expired — charts must never go blank
+  const stale = lastGood.get(key);
+  if (stale) return stale;
+
+  throw new Error("all chart sources failed");
 }
 
 /* ------------------------------- handler ------------------------------- */
@@ -168,14 +235,16 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const songs = (await fetchFeed(country)).slice(0, limit);
+    const feed = await fetchFeed(country);
+    const songs = feed.songs.slice(0, limit);
 
-    // resolve real durations (and anything the feed did not ship) via lookup
+    // resolve previews / real durations / album via lookup — with &country=
+    // so storefront-local tracks resolve (default is the US catalog!)
     let lookup: iTunesLookup["results"] = [];
     try {
       const ids = songs.map((s) => s.id).filter(Boolean);
       const lr = await fetch(
-        `https://itunes.apple.com/lookup?id=${ids.slice(0, 50).join(",")}&entity=song`,
+        `https://itunes.apple.com/lookup?id=${ids.slice(0, 50).join(",")}&country=${country}&entity=song`,
         { signal: AbortSignal.timeout(9000), cache: "no-store" }
       );
       if (lr.ok) {
@@ -205,7 +274,7 @@ export async function GET(request: NextRequest) {
         artworkSmall: s.artwork ?? (meta?.artworkUrl100 ? meta.artworkUrl100.replace(/\/100x100bb\./, "/512x512bb.") : null),
         artworkLarge: (meta?.artworkUrl100 ? meta.artworkUrl100.replace(/\/100x100bb\./, "/512x512bb.") : null) ?? s.artwork ?? null,
         duration: realDuration,
-        genre: s.genre ?? null,
+        genre: s.genre ?? meta?.primaryGenreName ?? null,
         mood: null,
         playCount: 0,
         favoriteCount: 0,
@@ -219,8 +288,8 @@ export async function GET(request: NextRequest) {
     });
 
     return NextResponse.json(
-      { tracks, country },
-      { headers: { "Cache-Control": "public, max-age=600, stale-while-revalidate=3600" } }
+      { tracks, country, source: feed.source, updated: feed.updated },
+      { headers: { "Cache-Control": "public, max-age=300, stale-while-revalidate=3600" } }
     );
   } catch {
     return NextResponse.json({ error: "Chart feed unavailable", tracks: [] }, { status: 502 });
