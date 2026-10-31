@@ -87,6 +87,8 @@ const ru: Record<string, string> = {
   share_text: "Слушай бесплатно на ВОЛНЕ",
   download_started: "Загрузка началась",
   download_browser: "Открыли в браузере — файл скачается там",
+  download_searching: "Ищем скачиваемую копию…",
+  download_not_found: "Скачиваемой копии не нашлось — этот трек можно только слушать",
 
   // radio
   radio_stations: "Станции",
@@ -380,6 +382,8 @@ const en: Record<string, string> = {
   share_text: "Listen free on VOLNA",
   download_started: "Download started",
   download_browser: "Opened in your browser — the file downloads there",
+  download_searching: "Looking for a downloadable copy…",
+  download_not_found: "No downloadable copy found — this track can only be streamed",
 
   radio_stations: "Stations",
   radio_relax: "Relax",
@@ -666,6 +670,8 @@ const az: Record<string, string> = {
   share_text: "VOLNAda pulsuz dinlə",
   download_started: "Yükləmə başladı",
   download_browser: "Brauzerdə açıldı — fayl orada yüklənəcək",
+  download_searching: "Yüklənə bilən nüsxə axtarılır…",
+  download_not_found: "Yüklənə bilən nüsxə tapılmadı — bu trek yalnız dinlənilə bilər",
 
   radio_stations: "Stansiyalar",
   radio_relax: "Rahatlanma",

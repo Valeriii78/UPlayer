@@ -36,9 +36,17 @@ export function LyricsSheet({
   const reqKey = track ? `${track.artist}|${track.title}|${Math.round(track.duration || 0)}` : "";
   const fresh = data?.key === reqKey && reqKey !== "";
 
+  // keep the latest track in a ref: the full player re-renders on every
+  // timeupdate, producing a NEW track object each time — an effect keyed on
+  // the object would re-run ~4 times a second, cancelling its own fetches
+  // before any of them could land (endless «…» spinner — «текстов нет»)
+  const trackRef = useRef(track);
+  trackRef.current = track;
+
   useEffect(() => {
-    if (!open || !track) return;
-    const key = `${track.artist}|${track.title}|${Math.round(track.duration || 0)}`;
+    const track = trackRef.current;
+    if (!open || !track || !reqKey) return;
+    const key = reqKey;
     let cancelled = false;
     void fetchLyrics(track.artist, track.title, track.duration || undefined)
       .then((rec) => {
@@ -60,7 +68,7 @@ export function LyricsSheet({
     return () => {
       cancelled = true;
     };
-  }, [open, track]);
+  }, [open, reqKey]);
 
   const activeIdx = useMemo(() => {
     const lines = fresh ? data?.lines ?? null : null;

@@ -46,6 +46,8 @@ export interface Track {
   position?: number;
   /** preview URL kept on the upgraded full track — fallback if the embed dies */
   previewFallback?: string;
+  /** source the preview came from (upgraded rows fall back to their own preview) */
+  previewFrom?: TrackSource;
   /** internal: upgrade was already refused for this track, play as-is */
   noUpgrade?: boolean;
 }

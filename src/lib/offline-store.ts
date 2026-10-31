@@ -186,8 +186,12 @@ export async function offlineSave(track: Track): Promise<number> {
   // fetch from the browser often dies on CORS (Audius content-node redirect
   // chains, jamendo storage, dzcdn, …); same-origin never does.
   const name = `${track.artist} — ${track.title}`.replace(/[\\/:*?"<>|]+/g, "").slice(0, 80).trim();
+  // the streamUrl can be relative (Audius rows: /api/audius/v1/tracks/{id}/stream)
+  // — the proxy resolves relative urls itself, but pass an absolute one so the
+  // legacy direct fetch below also works
+  const streamAbs = new URL(track.streamUrl, window.location.origin).toString();
   const proxyUrl =
-    `/api/download?url=${encodeURIComponent(track.streamUrl)}` +
+    `/api/download?url=${encodeURIComponent(streamAbs)}` +
     (name ? `&name=${encodeURIComponent(name || "track")}` : "");
 
   let res: Response | null = null;

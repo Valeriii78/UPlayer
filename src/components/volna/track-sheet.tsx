@@ -35,7 +35,7 @@ function downloadUrlFor(track: Track): string | null {
     const name = `${track.artist} — ${track.title}`.replace(/[\\/:*?"<>|]+/g, "").slice(0, 80).trim();
     return `/api/download?url=${encodeURIComponent(track.streamUrl)}&name=${encodeURIComponent(name || "track")}`;
   }
-  return null; // soundcloud streams HLS; youtube has no direct file
+  return null; // soundcloud/youtube resolve a copy through /api/download/find
 }
 
 export function TrackSheet({ track, queue, open, onClose }: { track: Track; queue?: Track[]; open: boolean; onClose: () => void }) {
@@ -48,6 +48,10 @@ export function TrackSheet({ track, queue, open, onClose }: { track: Track; queu
   if (!track) return null;
 
   const downloadUrl = downloadUrlFor(track);
+  // youtube/soundcloud have no direct file — we look for a downloadable copy
+  // of the same song in the open Audius catalog (/api/download/find)
+  const needsCopySearch = !downloadUrl && (track.source === "youtube" || track.source === "soundcloud");
+  const canDownload = Boolean(downloadUrl) || (needsCopySearch && Boolean(track.title) && track.source !== "radio");
   const artistRadioOk = track.source !== "radio" && track.source !== "deezer";
 
   const act = (fn: () => void) => () => {
@@ -97,17 +101,14 @@ export function TrackSheet({ track, queue, open, onClose }: { track: Track; queu
     }
   };
 
-  const download = () => {
-    if (!downloadUrl) return;
-    const abs = new URL(downloadUrl, window.location.origin).toString();
+  /** Open our download proxy in the user's real browser — the in-app webview
+   *  silently ignores attachment navigation (this is why «скачать нельзя»). */
+  const openDownload = (proxyPath: string, description?: string) => {
+    const abs = new URL(proxyPath, window.location.origin).toString();
     const tg = window.Telegram?.WebApp;
     if (tg?.openLink) {
-      // In-app webview silently ignores anchor navigation to attachment
-      // responses (this is why «скачать нельзя»). Hand the file to the user's
-      // real browser via Telegram — there Content-Disposition reaches the
-      // download manager reliably (Android download manager / iOS Safari).
       openLink(abs);
-      toast.success(t("download_browser"));
+      toast.success(t("download_browser"), { description });
     } else {
       // plain browser: same-origin anchor + download attribute
       const a = document.createElement("a");
@@ -117,7 +118,35 @@ export function TrackSheet({ track, queue, open, onClose }: { track: Track; queu
       document.body.appendChild(a);
       a.click();
       a.remove();
-      toast.success(t("download_started"));
+      toast.success(t("download_started"), { description });
+    }
+  };
+
+  const download = async () => {
+    if (downloadUrl) {
+      openDownload(downloadUrl);
+      return;
+    }
+    if (!needsCopySearch) return;
+    toast.info(t("download_searching"), { duration: 4000 });
+    try {
+      const res = await fetch(
+        `/api/download/find?artist=${encodeURIComponent(track.artist)}&title=${encodeURIComponent(track.title)}` +
+          (track.duration ? `&duration=${Math.round(track.duration)}` : ""),
+        { headers: { Accept: "application/json" } }
+      );
+      const hit = res.ok ? ((await res.json()) as { url?: string | null; title?: string } | null) : null;
+      if (hit?.url) {
+        const name = `${track.artist} — ${track.title}`.replace(/[\\/:*?"<>|]+/g, "").slice(0, 80).trim();
+        openDownload(
+          `/api/download?url=${encodeURIComponent(hit.url)}&name=${encodeURIComponent(name || "track")}`,
+          hit.title && hit.title.toLowerCase() !== track.title.toLowerCase() ? hit.title : undefined
+        );
+      } else {
+        toast.error(t("download_not_found"), { duration: 6000 });
+      }
+    } catch {
+      toast.error(t("download_not_found"), { duration: 6000 });
     }
   };
 
@@ -180,9 +209,9 @@ export function TrackSheet({ track, queue, open, onClose }: { track: Track; queu
     },
     {
       icon: Download,
-      label: track.previewOnly ? t("act_download_preview") : t("act_download"),
-      hidden: !downloadUrl,
-      onClick: act(download),
+      label: needsCopySearch ? t("act_download") : track.previewOnly ? t("act_download_preview") : t("act_download"),
+      hidden: !canDownload,
+      onClick: act(() => void download()),
     },
     {
       icon: Share2,

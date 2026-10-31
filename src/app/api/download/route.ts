@@ -35,17 +35,32 @@ export async function GET(request: NextRequest) {
 
   let parsed: URL;
   try {
-    parsed = new URL(rawUrl);
+    // relative urls are our own proxies (e.g. /api/audius/v1/tracks/{id}/stream —
+    // Audius rows ship relative streamUrl) — resolve against this request's origin
+    parsed = new URL(rawUrl, request.nextUrl.origin);
   } catch {
     return NextResponse.json({ error: "Bad url" }, { status: 400 });
   }
 
-  if (parsed.protocol !== "https:" || !ALLOWED_HOST_SUFFIXES.some((s) => parsed.hostname === s || parsed.hostname.endsWith(`.${s}`))) {
-    return NextResponse.json({ error: "Host not allowed" }, { status: 403 });
+  // same-origin targets (our /api/* proxies) are always trusted — locally they
+  // are http://, in production the gateway forwards https; external hosts go
+  // through the whitelist and must be https
+  const sameOrigin = parsed.origin === request.nextUrl.origin;
+  if (!sameOrigin) {
+    const allowed = parsed.protocol === "https:" && ALLOWED_HOST_SUFFIXES.some((s) => parsed.hostname === s || parsed.hostname.endsWith(`.${s}`));
+    if (!allowed) {
+      return NextResponse.json({ error: "Host not allowed" }, { status: 403 });
+    }
   }
 
   try {
-    const upstream = await fetch(parsed.toString(), {
+    // same-origin targets are our own proxy routes: fetch them via the local
+    // loopback (standalone server listens on PORT) instead of bouncing the
+    // bytes back through the public gateway
+    const target = sameOrigin
+      ? `http://127.0.0.1:${process.env.PORT ?? "3000"}${parsed.pathname}${parsed.search}`
+      : parsed.toString();
+    const upstream = await fetch(target, {
       signal: AbortSignal.timeout(60_000),
       headers: { "User-Agent": "VOLNA-FreeMusic/1.0" },
     });

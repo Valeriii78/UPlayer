@@ -55,8 +55,10 @@ function toTrack(raw: RawDeezerTrack): Track {
     artistId: raw.artist?.id != null ? String(raw.artist.id) : "",
     artworkSmall: art,
     artworkLarge: art,
-    // the public API only plays a 30-second preview
-    duration: 30,
+    // the public API only PLAYS a 30-second preview (streamUrl), but the
+    // catalog gives the FULL track length — used by the player to upgrade the
+    // row to a full version (YouTube match) and by lyrics duration filtering
+    duration: raw.duration && raw.duration > 30 ? raw.duration : 30,
     genre: null,
     mood: null,
     playCount: 0,

@@ -279,11 +279,12 @@ export const usePlayer = create<PlayerState>()((set, get) => {
         const s = get();
         const failed = s.current;
         // the embed refused (blocked video / region) — play the kept 30s
-        // preview instead of skipping to the next song
+        // preview instead of skipping to the next song; the preview keeps the
+        // source it originally came from (Deezer preview stays «Deezer»)
         if (failed?.previewFallback) {
           const preview: Track = {
             ...failed,
-            source: "itunes",
+            source: failed.previewFrom ?? "itunes",
             streamUrl: failed.previewFallback,
             previewOnly: true,
             previewFallback: undefined,
@@ -307,19 +308,21 @@ export const usePlayer = create<PlayerState>()((set, get) => {
   const audioOf = () => getAudio();
 
   /** Archive tracks have no direct URL until we ask /api/archive/metadata.
-   *  Catalog entries (Apple charts) carry only a 30-second preview — they are
-   *  upgraded to a full track here: 1) embedded YouTube player, 2) best match
-   *  from our own full-track sources (Audius), 3) the preview itself. */
+   *  Preview-only rows (Apple charts, Deezer search — 30-second clips) are
+   *  upgraded to a FULL track here: 1) embedded YouTube player via /match,
+   *  2) best match from our own full-track sources (Audius), 3) the preview. */
   const ytUpgradeCache = new Map<string, Track | null>();
 
   const ensurePlayable = async (track: Track): Promise<Track> => {
-    // Apple-chart rows ship a 30s preview; resolve the full song instead
-    if (
-      track.source === "itunes" &&
+    // 30-second previews get resolved to the full song instead
+    const upgradeable =
+      (track.source === "itunes" || track.source === "deezer") &&
       track.title &&
+      track.artist &&
+      track.artist !== "Неизвестный исполнитель" &&
       track.previewOnly !== false &&
-      !track.noUpgrade
-    ) {
+      !track.noUpgrade;
+    if (upgradeable) {
       const key = `${track.artist}|${track.title}`.toLowerCase();
       if (ytUpgradeCache.has(key)) {
         const cached = ytUpgradeCache.get(key)!;
@@ -340,6 +343,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
                 duration: j.duration || track.duration,
                 previewOnly: false,
                 previewFallback: track.streamUrl || undefined,
+                previewFrom: track.source,
               };
               ytUpgradeCache.set(key, upgraded);
               return upgraded;
@@ -357,9 +361,9 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       const info = await resolveArchivePlayback(track.archiveIdentifier);
       return { ...track, streamUrl: info.streamUrl, duration: info.duration || track.duration };
     }
-    // Apple-chart entries without a resolved preview: the chart is a reference
-    // catalog — play the best match from our own sources instead of failing.
-    if (track.source === "itunes" && track.title) {
+    // Preview rows without a resolved preview (or when the embed refused):
+    // play the best match from our own full-track sources instead of failing.
+    if (upgradeable && track.title) {
       const found = await searchTracks(`${track.artist} ${track.title}`, 3).catch(() => [] as Track[]);
       const hit = found[0];
       if (hit?.streamUrl) {

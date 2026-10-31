@@ -61,6 +61,36 @@ function cleanTitle(title: string): string {
     .trim();
 }
 
+/**
+ * YouTube search rows carry mangled performers: auto-generated channels end
+ * with « - Topic», collaborations keep «feat. …» in the artist part. Lyrics
+ * databases are keyed by the plain performer name — clean it before matching.
+ */
+function cleanArtist(artist: string): string {
+  return artist
+    .replace(/\s*[-–—]\s*topic\s*$/i, "")
+    .replace(/\s*[([]?(feat|ft)\.?\s+[^)\]]*[)\]]?$/i, "")
+    .replace(/^["'«»]+|["'«»]+$/g, "")
+    .trim();
+}
+
+/**
+ * A title carrying «(Remix)» / «Live» / «Acoustic Version» almost never has
+ * its own lyrics page — the ORIGINAL song does. The variant is tried only
+ * after the exact one, so remixes fall back to the base song instead of
+ * «не найден».
+ */
+function titleVariants(title: string): string[] {
+  const out = [title];
+  const stripped = title
+    .replace(/\s*[([][^)\]]*(remix|live|acoustic|cover|karaoke|version|версия|ремикс|микс|mix)[^)\]]*[)\]]/gi, "")
+    .replace(/\s*[-–—]\s*(remix|live|acoustic|cover|karaoke|remaster(ed)?|радио-микс|ремикс).*$/gi, "")
+    .replace(/\s+[-–—]\s+.*(?:radio|club|extended)\s*edit.*$/gi, "")
+    .trim();
+  if (stripped && stripped.toLowerCase() !== title.toLowerCase()) out.push(stripped);
+  return out;
+}
+
 async function getJsonOnce<T>(url: string, timeoutMs: number): Promise<T> {
   const res = await fetch(url, {
     headers: {
@@ -275,15 +305,16 @@ async function fromLyricsOvh(
 
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
-  const artist = (sp.get("artist") ?? "").trim().slice(0, 120);
+  const rawArtist = (sp.get("artist") ?? "").trim().slice(0, 120);
   const rawTitle = (sp.get("title") ?? "").trim().slice(0, 160);
   const duration = Math.max(0, Math.round(Number(sp.get("duration") ?? "0") || 0));
 
-  if (!artist || !rawTitle) {
+  if (!rawArtist || !rawTitle) {
     return NextResponse.json({ error: "artist and title are required" }, { status: 400 });
   }
 
   const title = cleanTitle(rawTitle);
+  const artist = cleanArtist(rawArtist) || rawArtist;
   const key = `${artist.toLowerCase()}|${title.toLowerCase()}|${duration}`;
 
   const hit = cache.get(key);
@@ -298,8 +329,37 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  let body: LyricsPayload | null = await fromLrclib(artist, title, duration);
-  if (!body) body = await fromLyricsOvh(artist, title, duration);
+  // variant matrix: the exact pair first, then title variants (remix/live
+  // stripped) — this covers YouTube «- Topic» artists and remix uploads the
+  // old single-shot lookup lost
+  const pairs: Array<[string, string]> = [];
+  const seenPair = new Set<string>();
+  for (const tv of titleVariants(title)) {
+    const pk = `${artist}|${tv}`.toLowerCase();
+    if (!seenPair.has(pk)) {
+      seenPair.add(pk);
+      pairs.push([artist, tv]);
+    }
+  }
+  if (rawArtist !== artist) {
+    const pk = `${rawArtist}|${title}`.toLowerCase();
+    if (!seenPair.has(pk)) {
+      seenPair.add(pk);
+      pairs.push([rawArtist, title]);
+    }
+  }
+
+  let body: LyricsPayload | null = null;
+  for (const [a, tv] of pairs) {
+    body = await fromLrclib(a, tv, duration);
+    if (body) break;
+  }
+  if (!body) {
+    for (const [a, tv] of pairs) {
+      body = await fromLyricsOvh(a, tv, duration);
+      if (body) break;
+    }
+  }
 
   cache.set(key, { at: Date.now(), body });
   if (cache.size > 600) {
