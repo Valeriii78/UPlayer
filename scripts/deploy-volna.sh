@@ -17,14 +17,31 @@ rm -rf .next/standalone/.next/static
 cp -r .next/static .next/standalone/.next/static
 [ -d public ] && rm -rf .next/standalone/public && cp -r public .next/standalone/public
 
+# Kill EVERYTHING that can hold :3000 — the standalone server AND a possible
+# `next dev` fallback (the sandbox supervisor runs `next dev` when no
+# standalone build exists at boot; if it survives, the "restart" silently
+# keeps serving the slow dev server and the health check lies with 200).
 pkill -f "standalone/server.js" 2>/dev/null || true
-sleep 1
+pkill -f "next dev" 2>/dev/null || true
+pkill -f "next-server" 2>/dev/null || true
+
+# wait until the port is actually free before starting (EADDRINUSE guard)
+for i in $(seq 1 20); do
+  if ! curl -s -o /dev/null -m 1 http://localhost:3000/; then break; fi
+  sleep 0.5
+done
+
 nohup bash -c 'NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 bun .next/standalone/server.js' > prod.log 2>&1 &
 sleep 3
 
 echo "--- health checks ---"
+# verify it is REALLY the production standalone, not a dev fallback:
+if ps -eo cmd | grep -q "[n]ext dev"; then
+  echo "FATAL: next dev is still running — production server did not take over"
+  exit 1
+fi
 curl -s -o /dev/null -w "home: %{http_code}\n" http://localhost:3000/
 CSS=$(ls .next/static/chunks/*.css | head -1 | xargs basename)
 curl -s -o /dev/null -w "css:  %{http_code} (%{url_effective})\n" "http://localhost:3000/_next/static/chunks/$CSS"
 curl -s -o /dev/null -w "chart: %{http_code}\n" "http://localhost:3000/api/apple/chart?country=ua&limit=3"
-echo "VOLNA is up on :3000"
+echo "VOLNA is up on :3000 (production standalone)"
