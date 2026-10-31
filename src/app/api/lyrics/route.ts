@@ -27,6 +27,20 @@ const NULL_TTL = 10 * 60 * 1000; // not found — 10 min only: a provider outage
 // must not pin «текст не найден» for hours
 const cache = new Map<string, { at: number; body: LyricsPayload | null }>();
 
+// Circuit breaker: when lrclib.net answers 502 for our datacenter (regional
+// Cloudflare outage), skip its calls entirely for 5 minutes instead of paying
+// the extra seconds on EVERY lookup.
+let lrcFailStreak = 0;
+let lrcSkipUntil = 0;
+
+function noteLrcFail(): void {
+  lrcFailStreak += 1;
+  if (lrcFailStreak >= 3) {
+    lrcSkipUntil = Date.now() + 5 * 60 * 1000;
+    lrcFailStreak = 0;
+  }
+}
+
 interface LyricsPayload {
   plainLyrics: string | null;
   syncedLyrics: string | null;
@@ -39,8 +53,11 @@ interface LyricsPayload {
 
 function cleanTitle(title: string): string {
   return title
-    .replace(/\s*[([](official|audio|video|lyric[s]?|remaster[^)\]]*)[)\]]/gi, "")
+    // strip YouTube/SC noise: «(Official Video)», «[4K]», «(Премьера клипа, 2025)»,
+    // trailing «feat. X» / «ft. X» — none of it ever matches a lyrics DB
+    .replace(/\s*[([](official|audio|video|lyric[s]?|remaster[^)\]]*|премьера[^)\]]*|клип|песн[иья][^)\]]*|4k|hd|mv)[)\]]/gi, "")
     .replace(/\s*[-–—]\s*[^(\[]*mix.*$/i, "")
+    .replace(/\s*[-–—]?\s*(feat|ft)\.?\s+[^)\]]*$/i, "")
     .trim();
 }
 
@@ -81,11 +98,14 @@ async function fromLrclib(
   title: string,
   durationSec: number
 ): Promise<LyricsPayload | null> {
+  if (Date.now() < lrcSkipUntil) return null; // breaker open — provider is down
   const tryGet = async (params: string): Promise<LyricsPayload | null> => {
     try {
       const rec = await getJson<LyricsPayload | null>(`${LRC}/get?${params}`);
+      lrcFailStreak = 0;
       return rec && (rec.plainLyrics || rec.syncedLyrics || rec.instrumental) ? { ...rec, source: "lrclib" } : null;
     } catch {
+      noteLrcFail();
       return null;
     }
   };
@@ -106,6 +126,7 @@ async function fromLrclib(
       const list = await getJson<LyricsPayload[]>(
         `${LRC}/search?q=${encodeURIComponent(`${artist} ${title}`)}`
       );
+      lrcFailStreak = 0;
       rec =
         (durationSec > 0
           ? list.find(
@@ -116,6 +137,7 @@ async function fromLrclib(
         null;
       if (rec) rec = { ...rec, source: "lrclib" };
     } catch {
+      noteLrcFail();
       // fall through to lyrics.ovh
     }
   }

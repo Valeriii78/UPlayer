@@ -99,13 +99,26 @@ export function TrackSheet({ track, queue, open, onClose }: { track: Track; queu
 
   const download = () => {
     if (!downloadUrl) return;
-    const a = document.createElement("a");
-    a.href = downloadUrl;
-    a.rel = "noopener";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    toast.success(t("download_started"));
+    const abs = new URL(downloadUrl, window.location.origin).toString();
+    const tg = window.Telegram?.WebApp;
+    if (tg?.openLink) {
+      // In-app webview silently ignores anchor navigation to attachment
+      // responses (this is why «скачать нельзя»). Hand the file to the user's
+      // real browser via Telegram — there Content-Disposition reaches the
+      // download manager reliably (Android download manager / iOS Safari).
+      openLink(abs);
+      toast.success(t("download_browser"));
+    } else {
+      // plain browser: same-origin anchor + download attribute
+      const a = document.createElement("a");
+      a.href = abs;
+      a.rel = "noopener";
+      a.download = "";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast.success(t("download_started"));
+    }
   };
 
   const rows: Array<{ icon: typeof Heart; label: string; desc?: string; danger?: boolean; onClick: () => void; hidden?: boolean }> = [

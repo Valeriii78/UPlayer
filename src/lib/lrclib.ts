@@ -29,27 +29,93 @@ const API = "https://lrclib.net/api";
 const cache = new Map<string, LrcRecord | null>();
 
 async function getJson<T>(url: string): Promise<T> {
+  // NOTE: no custom headers here — any non-safelisted header (e.g. the
+  // previous `LRCLIB-User-Agent`) triggers a CORS preflight that lrclib.net
+  // refuses, so the direct browser call ALWAYS failed. `Accept` is
+  // safelisted → plain GET → no preflight.
   const res = await fetch(url, {
-    headers: { Accept: "application/json", "LRCLIB-User-Agent": "Volna Web (https://volna.local)" },
-    signal: AbortSignal.timeout(10000),
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(6000),
   });
   if (!res.ok) throw new Error(`LRCLIB failed: ${res.status}`);
   return (await res.json()) as T;
 }
 
 /**
- * Lookup order (each step falls back to the next — nothing is removed):
- *   1) our own /api/lyrics route (same-origin: no CORS, LRCLIB + lyrics.ovh
- *      server-side, works even when lrclib.net is down for the browser)
- *   2) direct LRCLIB call from the browser (previous behaviour, kept intact)
- *   3) direct lyrics.ovh call (CORS-open, plain text)
+ * Lookup order (nothing removed, only made faster and smarter):
+ *   1) our own /api/lyrics route (same-origin: no CORS; server tries LRCLIB
+ *      + lyrics.ovh with translit/canonical matching)
+ *      — runs IN PARALLEL with (2), so the direct call adds no latency
+ *   2) direct LRCLIB call from the browser — restored: without the preflight
+ *      header it actually works again, and from the user's network lrclib.net
+ *      is often up even when our datacenter gets 502 → full RU catalog +
+ *      synced (karaoke) lyrics come back
+ *   3) direct lyrics.ovh call (CORS-open, plain text) — only when the server
+ *      route itself errored
+ *
+ * A 10-minute circuit breaker stops calling LRCLIB directly after two
+ * consecutive network failures (e.g. it is blocked on the user's network
+ * too), so every song open never pays the timeout again.
  */
+let directSkipUntil = 0;
+let directFailStreak = 0;
+
 export async function fetchLyrics(
   artist: string,
   title: string,
   durationSec?: number
 ): Promise<LrcRecord | null> {
-  // 1) same-origin server proxy — no CORS involved
+  const cacheKey = `${artist}|${cleanTitleKey(title)}|${Math.round(durationSec ?? 0)}`;
+
+  const directP: Promise<LrcRecord | null> =
+    Date.now() >= directSkipUntil
+      ? directLrclib(artist, title, durationSec).then(
+          (r) => {
+            directFailStreak = 0;
+            return r;
+          },
+          () => {
+            directFailStreak += 1;
+            if (directFailStreak >= 2) {
+              directSkipUntil = Date.now() + 10 * 60 * 1000;
+              directFailStreak = 0;
+            }
+            return null;
+          }
+        )
+      : Promise.resolve(null);
+
+  const [serverRes, directRes] = await Promise.allSettled([
+    serverLyrics(artist, title, durationSec, cacheKey),
+    directP,
+  ]);
+
+  const server = serverRes.status === "fulfilled" ? serverRes.value : null;
+  const direct = directRes.status === "fulfilled" ? directRes.value : null;
+  const serverOk = serverRes.status === "fulfilled" ? serverRes.value.ok : false;
+
+  // a synced version beats everything (karaoke); otherwise trust the server
+  // chain first — it verifies matches by duration/translit
+  if (direct?.syncedLyrics) return direct;
+  if (server?.rec && (server.rec.plainLyrics || server.rec.syncedLyrics || server.rec.instrumental)) {
+    return server.rec;
+  }
+  if (direct && (direct.plainLyrics || direct.instrumental)) return direct;
+
+  // server route itself failed (network/5xx) — last resort, direct lyrics.ovh
+  if (!serverOk) {
+    return directLyricsOvh(artist, title);
+  }
+  return null;
+}
+
+/** Same-origin /api/lyrics proxy. `ok:false` means the route itself failed. */
+async function serverLyrics(
+  artist: string,
+  title: string,
+  durationSec: number | undefined,
+  cacheKey: string
+): Promise<{ ok: boolean; rec: LrcRecord | null }> {
   try {
     const url =
       `/api/lyrics?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}` +
@@ -58,26 +124,19 @@ export async function fetchLyrics(
     if (res.ok) {
       const body = (await res.json()) as (LrcRecord & { source?: string }) | null;
       if (body && (body.plainLyrics || body.syncedLyrics || body.instrumental)) {
-        // suppress the browser-level cache for repeat lookups
-        cache.set(`${artist}|${cleanTitleKey(title)}|${Math.round(durationSec ?? 0)}`, body);
-        return body;
+        cache.set(cacheKey, body);
+        return { ok: true, rec: body };
       }
-      if (res.status === 200 && body === null) {
+      if (body === null) {
         // server checked every provider — genuinely not found
-        cache.set(`${artist}|${cleanTitleKey(title)}|${Math.round(durationSec ?? 0)}`, null);
-        return null;
+        cache.set(cacheKey, null);
+        return { ok: true, rec: null };
       }
     }
+    return { ok: false, rec: null };
   } catch {
-    // route unavailable — continue with the direct paths below
+    return { ok: false, rec: null };
   }
-
-  // 2) direct LRCLIB (previous behaviour) …
-  const direct = await directLrclib(artist, title, durationSec);
-  if (direct) return direct;
-
-  // 3) … then direct lyrics.ovh
-  return directLyricsOvh(artist, title);
 }
 
 function cleanTitleKey(title: string): string {
@@ -96,10 +155,13 @@ async function directLrclib(
   const key = `${artist}|${cleanTitle}|${Math.round(durationSec ?? 0)}`;
   if (cache.has(key)) return cache.get(key) ?? null;
 
+  let networkFailures = 0;
+
   const tryGet = async (params: string): Promise<LrcRecord | null> => {
     try {
       return await getJson<LrcRecord | null>(`${API}/get?${params}`);
     } catch {
+      networkFailures += 1;
       return null;
     }
   };
@@ -130,11 +192,15 @@ async function directLrclib(
         list.find((r) => r.plainLyrics || r.syncedLyrics) ??
         null;
     } catch {
+      networkFailures += 1;
       rec = null;
     }
   }
 
   cache.set(key, rec);
+  // every endpoint failed at network level — tell the caller so the circuit
+  // breaker can stop wasting parallel calls on a dead provider
+  if (!rec && networkFailures >= 2) throw new Error("lrclib unreachable");
   return rec;
 }
 

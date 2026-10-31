@@ -15,6 +15,8 @@
  *   Artist : /artist/{id}/top   |   /artist/{id}/radio  (flow-like mix)
  */
 
+import { suggestSearch } from "@/lib/deezer-suggest";
+
 const BASE = "https://api.deezer.com";
 
 const TTL = 10 * 60 * 1000;
@@ -89,9 +91,18 @@ export async function deezerSearch(q: string, limit = 30): Promise<RawDeezerTrac
   const key = JSON.stringify(["search", q, limit]);
   const cached = cacheGet(key);
   if (cached) return cached;
-  const value = clean(await deezerGet("search", { q: q.slice(0, 80), limit: String(limit) }));
-  cacheSet(key, value);
-  return value;
+  try {
+    const value = clean(await deezerGet("search", { q: q.slice(0, 80), limit: String(limit) }));
+    cacheSet(key, value);
+    return value;
+  } catch {
+    // api.deezer.com 403-blocks datacenter IPs (Akamai) — the lyrics.ovh
+    // suggest endpoint mirrors the same Deezer search payload without IP
+    // filtering, so the source keeps working from the server side.
+    const value = clean(await suggestSearch(q, limit));
+    cacheSet(key, value);
+    return value;
+  }
 }
 
 export async function deezerChart(limit = 12): Promise<RawDeezerTrack[]> {

@@ -1,5 +1,6 @@
 import { Track } from "@/lib/types";
 import type { RawDeezerTrack } from "@/lib/deezer";
+import { httpsify, suggestGetJson, suggestSearch } from "@/lib/deezer-suggest";
 
 /**
  * Deezer source (30-second previews, no API key).
@@ -43,7 +44,8 @@ async function getJson<T>(path: string, params?: Record<string, string | number 
 }
 
 function toTrack(raw: RawDeezerTrack): Track {
-  const art = raw.album?.cover_big || raw.album?.cover_medium || raw.artist?.picture_big || raw.artist?.picture_medium || null;
+  // httpsify: mirror results come with http:// URLs, and webviews block mixed content
+  const art = httpsify(raw.album?.cover_big) || httpsify(raw.album?.cover_medium) || httpsify(raw.artist?.picture_big) || httpsify(raw.artist?.picture_medium) || null;
   return {
     id: `dz:${raw.id}`,
     source: "deezer",
@@ -61,7 +63,7 @@ function toTrack(raw: RawDeezerTrack): Track {
     favoriteCount: 0,
     releaseDate: null,
     createdAt: null,
-    streamUrl: raw.preview ?? "",
+    streamUrl: httpsify(raw.preview),
     permalink: raw.link ?? null,
     previewOnly: true,
   };
@@ -89,23 +91,35 @@ export async function probeDeezer(): Promise<boolean> {
 }
 
 export async function searchDeezer(query: string, limit = 25): Promise<Track[]> {
-  const data = await getJson<{ data: RawDeezerTrack[] }>("/search", { q: query, limit });
-  return normalize(data.data ?? []);
+  try {
+    // api.deezer.com answers {data:[…]}, our proxy answers {results:[…]} —
+    // accept BOTH: the proxy path used to silently yield zero tracks because
+    // only the direct shape was read (this hid the whole Deezer source)
+    const data = await getJson<{ data?: RawDeezerTrack[]; results?: RawDeezerTrack[] }>("/search", { q: query, limit });
+    return normalize(data.data ?? data.results ?? []);
+  } catch {
+    // third path: api.lyrics.ovh/suggest — a CORS-open mirror of the Deezer
+    // search payload. Works from the browser on networks where api.deezer.com
+    // is unreachable AND our proxy is down. Keeps the Deezer chip alive.
+    const raw = await suggestSearch(query, limit);
+    return normalize(raw);
+  }
 }
 
 export async function deezerChart(limit = 12): Promise<Track[]> {
-  const data = await getJson<{ tracks?: { data: RawDeezerTrack[] } }>("/chart", { limit });
-  return normalize(data.tracks?.data ?? []);
+  // both shapes again: direct → {tracks:{data}}, proxy → {results}
+  const data = await getJson<{ tracks?: { data: RawDeezerTrack[] }; results?: RawDeezerTrack[] }>("/chart", { limit });
+  return normalize(data.tracks?.data ?? data.results ?? []);
 }
 
 export async function deezerArtistTop(artistId: string, limit = 30): Promise<Track[]> {
-  const data = await getJson<{ data: RawDeezerTrack[] }>(`/artist/${artistId}/top`, { limit });
-  return normalize(data.data ?? []);
+  const data = await getJson<{ data?: RawDeezerTrack[]; results?: RawDeezerTrack[] }>(`/artist/${artistId}/top`, { limit });
+  return normalize(data.data ?? data.results ?? []);
 }
 
 export async function deezerArtistRadio(artistId: string, limit = 25): Promise<Track[]> {
-  const data = await getJson<{ data: RawDeezerTrack[] }>(`/artist/${artistId}/radio`, { limit });
-  return normalize(data.data ?? []);
+  const data = await getJson<{ data?: RawDeezerTrack[]; results?: RawDeezerTrack[] }>(`/artist/${artistId}/radio`, { limit });
+  return normalize(data.data ?? data.results ?? []);
 }
 
 /* ------------------------------- artist info ------------------------------ */
@@ -131,12 +145,30 @@ export interface DeezerAlbum {
 /** Artist card for the search results header (photo + fans count). */
 export async function searchDeezerArtist(query: string): Promise<DeezerArtist | null> {
   try {
-    const data = await getJson<{ data: DeezerArtist[] }>("/search/artist", { q: query, limit: 1 });
-    const a = data.data?.[0];
-    return a ?? null;
+    const data = await getJson<{ data?: DeezerArtist[]; results?: Array<{ artist?: { id?: number | string; name?: string; picture_medium?: string; picture_big?: string } }> }>("/search/artist", { q: query, limit: 1 });
+    // direct API: {data:[artist]}; our proxy maps /search/artist onto track
+    // search, so the artist block rides inside the first track result
+    const a = data.data?.[0] ?? (data.results?.[0]?.artist as DeezerArtist | undefined) ?? null;
+    if (a?.name) return a;
   } catch {
-    return null;
+    // fall through to the mirror
   }
+  try {
+    const hits = await suggestGetJson(query);
+    const art = hits.find((h) => h.artist?.name)?.artist;
+    if (art?.name) {
+      return {
+        id: Number(art.id ?? 0),
+        name: art.name,
+        picture_medium: httpsify(art.picture_medium) || undefined,
+        picture_big: httpsify(art.picture_big) || undefined,
+        nb_fan: 0,
+      };
+    }
+  } catch {
+    // no card — the results themselves still render
+  }
+  return null;
 }
 
 export async function deezerArtistAlbums(artistId: string, limit = 12): Promise<DeezerAlbum[]> {
@@ -167,8 +199,8 @@ export async function deezerArtistRelated(artistId: string, limit = 8): Promise<
 
 export async function deezerAlbumTracks(albumId: string): Promise<Track[]> {
   try {
-    const data = await getJson<{ tracks?: { data: RawDeezerTrack[] } }>(`/album/${albumId}`);
-    return normalize(data.tracks?.data ?? []);
+    const data = await getJson<{ tracks?: { data: RawDeezerTrack[] }; results?: RawDeezerTrack[] }>(`/album/${albumId}`);
+    return normalize(data.tracks?.data ?? data.results ?? []);
   } catch {
     return [];
   }

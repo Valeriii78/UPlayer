@@ -306,8 +306,9 @@ export function SearchTab() {
           <div className="min-w-0 flex-1">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-white/40">{t("search_artist")}</p>
             <p className="truncate text-[16px] font-semibold text-white">{artist.name}</p>
+            {/* the mirror path has no fans count — hide the line instead of «undefined listeners» */}
             <p className="text-[12px] text-white/45">
-              {fmtFansShort(artist.fans)} {t("artist_listeners")}
+              {artist.fans ? `${fmtFansShort(artist.fans)} ${t("artist_listeners")}` : "Deezer"}
             </p>
           </div>
         </button>

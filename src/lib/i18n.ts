@@ -86,6 +86,7 @@ const ru: Record<string, string> = {
   share_copied: "Ссылка скопирована",
   share_text: "Слушай бесплатно на ВОЛНЕ",
   download_started: "Загрузка началась",
+  download_browser: "Открыли в браузере — файл скачается там",
 
   // radio
   radio_stations: "Станции",
@@ -378,6 +379,7 @@ const en: Record<string, string> = {
   share_copied: "Link copied",
   share_text: "Listen free on VOLNA",
   download_started: "Download started",
+  download_browser: "Opened in your browser — the file downloads there",
 
   radio_stations: "Stations",
   radio_relax: "Relax",
@@ -663,6 +665,7 @@ const az: Record<string, string> = {
   share_copied: "Link kopyalandı",
   share_text: "VOLNAda pulsuz dinlə",
   download_started: "Yükləmə başladı",
+  download_browser: "Brauzerdə açıldı — fayl orada yüklənəcək",
 
   radio_stations: "Stansiyalar",
   radio_relax: "Rahatlanma",
