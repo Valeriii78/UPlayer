@@ -44,6 +44,10 @@ export interface Track {
   previewOnly?: boolean;
   /** chart position when the track comes from a numbered feed (Apple RSS) */
   position?: number;
+  /** preview URL kept on the upgraded full track — fallback if the embed dies */
+  previewFallback?: string;
+  /** internal: upgrade was already refused for this track, play as-is */
+  noUpgrade?: boolean;
 }
 
 export interface RawAudiusUser {

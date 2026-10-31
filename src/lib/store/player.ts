@@ -272,6 +272,25 @@ export const usePlayer = create<PlayerState>()((set, get) => {
         }
       } else if (st === "error") {
         ytListenAt = 0;
+        const s = get();
+        const failed = s.current;
+        // the embed refused (blocked video / region) — play the kept 30s
+        // preview instead of skipping to the next song
+        if (failed?.previewFallback) {
+          const preview: Track = {
+            ...failed,
+            source: "itunes",
+            streamUrl: failed.previewFallback,
+            previewOnly: true,
+            previewFallback: undefined,
+            noUpgrade: true,
+          };
+          const queue = s.queue.map((t) => (t.id === preview.id ? preview : t));
+          const index = Math.max(0, queue.findIndex((t) => t.id === preview.id));
+          set({ current: preview, queue, index, error: null });
+          startCurrent(preview);
+          return;
+        }
         set({ isPlaying: false, error: "Не удалось загрузить трек" });
         setTimeout(() => {
           const s = get();
@@ -283,8 +302,52 @@ export const usePlayer = create<PlayerState>()((set, get) => {
 
   const audioOf = () => getAudio();
 
-  /** Archive tracks have no direct URL until we ask /api/archive/metadata. */
+  /** Archive tracks have no direct URL until we ask /api/archive/metadata.
+   *  Catalog entries (Apple charts) carry only a 30-second preview — they are
+   *  upgraded to a full track here: 1) embedded YouTube player, 2) best match
+   *  from our own full-track sources (Audius), 3) the preview itself. */
+  const ytUpgradeCache = new Map<string, Track | null>();
+
   const ensurePlayable = async (track: Track): Promise<Track> => {
+    // Apple-chart rows ship a 30s preview; resolve the full song instead
+    if (
+      track.source === "itunes" &&
+      track.title &&
+      track.previewOnly !== false &&
+      !track.noUpgrade
+    ) {
+      const key = `${track.artist}|${track.title}`.toLowerCase();
+      if (ytUpgradeCache.has(key)) {
+        const cached = ytUpgradeCache.get(key)!;
+        if (cached) return cached;
+      } else {
+        try {
+          const r = await fetch(
+            `/api/youtube/match?artist=${encodeURIComponent(track.artist)}&title=${encodeURIComponent(track.title)}&duration=${track.duration ?? 0}`
+          );
+          if (r.ok) {
+            const j = (await r.json()) as { videoId?: string | null; duration?: number | null };
+            if (j.videoId) {
+              const upgraded: Track = {
+                ...track,
+                source: "youtube",
+                nativeId: String(j.videoId),
+                streamUrl: "",
+                duration: j.duration || track.duration,
+                previewOnly: false,
+                previewFallback: track.streamUrl || undefined,
+              };
+              ytUpgradeCache.set(key, upgraded);
+              return upgraded;
+            }
+            ytUpgradeCache.set(key, null);
+          }
+        } catch {
+          // network hiccup — fall through to Audius / preview
+        }
+      }
+    }
+
     if (track.streamUrl) return track;
     if (track.source === "archive" && track.archiveIdentifier) {
       const info = await resolveArchivePlayback(track.archiveIdentifier);
@@ -302,43 +365,49 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     return track;
   };
 
+  /** YouTube IFrame backend — plays the FULL track in the user's browser,
+   *  no server-side extraction involved (same as the original bot). */
+  const playViaYt = (track: Track, seekTo = 0) => {
+    const a = audioOf();
+    if (a) {
+      try {
+        a.pause();
+      } catch {
+        /* nothing loaded */
+      }
+      a.removeAttribute("src");
+    }
+    const yt = ytOf();
+    if (!yt) {
+      set({ isPlaying: false, error: "Плеер недоступен" });
+      return;
+    }
+    void (async () => {
+      try {
+        await yt.load(track.nativeId!, true);
+      } catch {
+        set({ isPlaying: false, error: "Не удалось открыть YouTube-плеер" });
+        setTimeout(() => {
+          const s = get();
+          if (s.error && s.current?.id === track.id) s.next(true);
+        }, 2500);
+        return;
+      }
+      if (usePlayer.getState().current?.id !== track.id) return;
+      yt.setVolume(get().volume);
+      if (seekTo > 0) yt.seek(seekTo);
+      yt.play();
+      set({ isPlaying: true });
+    })();
+  };
+
   const startCurrent = (track: Track, seekTo = 0) => {
     set({ current: track, progress: 0, duration: track.duration || 0, error: null });
     useLibrary.getState().registerPlay(track);
 
     // YouTube rides the IFrame player — no server extraction involved
     if (track.source === "youtube" && track.nativeId) {
-      const a = audioOf();
-      if (a) {
-        try {
-          a.pause();
-        } catch {
-          /* nothing loaded */
-        }
-        a.removeAttribute("src");
-      }
-      const yt = ytOf();
-      if (!yt) {
-        set({ isPlaying: false, error: "Плеер недоступен" });
-        return;
-      }
-      void (async () => {
-        try {
-          await yt.load(track.nativeId!, true);
-        } catch {
-          set({ isPlaying: false, error: "Не удалось открыть YouTube-плеер" });
-          setTimeout(() => {
-            const s = get();
-            if (s.error && s.current?.id === track.id) s.next(true);
-          }, 2500);
-          return;
-        }
-        if (usePlayer.getState().current?.id !== track.id) return;
-        yt.setVolume(get().volume);
-        if (seekTo > 0) yt.seek(seekTo);
-        yt.play();
-        set({ isPlaying: true });
-      })();
+      playViaYt(track, seekTo);
       return;
     }
 
@@ -368,6 +437,17 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       }
       // the user may have skipped elsewhere while we were resolving
       if (usePlayer.getState().current?.id !== track.id) return;
+
+      // a 30-second preview got upgraded to a full YouTube track
+      if (
+        playable.source === "youtube" &&
+        playable.nativeId &&
+        playable.nativeId !== track.nativeId
+      ) {
+        set({ current: playable, duration: playable.duration || track.duration || 0 });
+        playViaYt(playable, seekTo);
+        return;
+      }
 
       await loadIntoAudio(a, playable, playable.streamUrl);
       // skipped while the HLS manifest was parsing

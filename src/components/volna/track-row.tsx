@@ -143,11 +143,9 @@ function TrackRowImpl({ track, queue, rank, highlight = false, onRemove }: Track
                 </span>
               );
             })()}
-            {track.previewOnly && (
-              <span className="inline-flex items-center rounded-full bg-white/[0.06] px-1.5 py-[1px] text-[9.5px] font-semibold uppercase tracking-wider text-white/40">
-                превью 30 с
-              </span>
-            )}
+            {/* NOTE: no static "превью 30 с" chip — catalog previews are
+                upgraded to full tracks at play time; the player shows an
+                honest preview tag only when the fallback really happens */}
           </div>
         )}
       </div>

@@ -279,6 +279,13 @@ export function FullPlayer() {
                     {current.title}
                   </h2>
                   <p className="mt-1 truncate text-[15px] text-white/50">{current.artist}</p>
+                  {/* honest marker: only when the 30s preview is REALLY playing
+                      (full-track resolution failed for this song) */}
+                  {current.previewOnly && (
+                    <span className="mt-1.5 inline-flex items-center rounded-full bg-white/[0.06] px-2 py-[2px] text-[10px] font-semibold uppercase tracking-wider text-white/40">
+                      превью · 30 с
+                    </span>
+                  )}
                 </div>
                 <button
                   type="button"

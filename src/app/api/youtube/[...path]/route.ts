@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ytResolveAudio, ytSearch, ytReachable } from "@/lib/youtube";
+import { ytMatchTrack, ytResolveAudio, ytSearch, ytReachable } from "@/lib/youtube";
 
 export const dynamic = "force-dynamic";
 // audio proxying streams for a long time; node runtime keeps the pipe stable
@@ -10,6 +10,8 @@ export const maxDuration = 300;
  *
  *   /api/youtube/status           -> { enabled }  (cached reachability probe)
  *   /api/youtube/search?q=...     -> music search
+ *   /api/youtube/match?artist=&title=&duration= -> best full-track video for
+ *                                    a catalog (preview-only) entry
  *   /api/youtube/stream/{videoId} -> audio bytes (proxied: googlevideo URLs
  *                                    are issued for the server's IP)
  */
@@ -38,6 +40,19 @@ export async function GET(
       const results = await ytSearch(q, Number(sp.get("limit") ?? 30));
       return NextResponse.json({ results }, {
         headers: { "Cache-Control": "public, max-age=300, stale-while-revalidate=1800" },
+      });
+    }
+
+    if (head === "match") {
+      const artist = (sp.get("artist") ?? "").trim();
+      const title = (sp.get("title") ?? "").trim();
+      const duration = Number(sp.get("duration") ?? 0) || undefined;
+      if (!artist || !title) {
+        return NextResponse.json({ videoId: null, duration: null });
+      }
+      const hit = await ytMatchTrack(artist, title, duration);
+      return NextResponse.json(hit, {
+        headers: { "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400" },
       });
     }
 

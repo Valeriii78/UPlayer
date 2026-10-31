@@ -168,6 +168,100 @@ export async function ytReachable(): Promise<boolean> {
   return ok;
 }
 
+/* --------------------------- chart → full track --------------------------- */
+
+/**
+ * Find the best full-track YouTube video for a catalog entry (Apple chart
+ * rows ship only 30-second previews). Scores Piped results by uploader /
+ * title similarity and duration distance; junk (covers, live, sped-up,
+ * karaoke, hour mixes) is filtered out. Returns null when nothing matches —
+ * the player then falls back to the preview instead of playing garbage.
+ */
+const MATCH_TTL = 24 * 60 * 60 * 1000;
+const matchCache = new Map<string, { videoId: string | null; dur: number | null; at: number }>();
+
+const JUNK = /(live|cover|karaoke|remix|slowed|sped[\s-]?up|nightcore|reverb|instrumental|8d|1\s*hour|mix|loop|reaction|lesson|tutorial)/i;
+
+function norm(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/[(\[].*?[)\]]/g, " ")
+    .replace(/[^\p{L}\p{N}\s]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function words(s: string): string[] {
+  return norm(s).split(" ").filter((w) => w.length > 2 && !["the", "and", "feat", "official", "video", "audio", "music"].includes(w));
+}
+
+export async function ytMatchTrack(
+  artist: string,
+  title: string,
+  targetDuration?: number
+): Promise<{ videoId: string | null; duration: number | null }> {
+  const key = `${artist}|${title}`.toLowerCase();
+  const hit = matchCache.get(key);
+  if (hit && Date.now() - hit.at < MATCH_TTL) {
+    return { videoId: hit.videoId, duration: hit.dur };
+  }
+
+  let best: { song: YoutubeSong; score: number } | null = null;
+  try {
+    const results = await ytSearch(`${artist} ${title}`, 10);
+    const artistWords = words(artist);
+    const titleWords = words(title);
+
+    for (const r of results) {
+      if (r.duration < 45 || r.duration > 900) continue;
+      if (targetDuration && targetDuration > 45) {
+        const ratio = r.duration / targetDuration;
+        if (ratio < 0.5 || ratio > 2) continue;
+      }
+      if (JUNK.test(r.title) && !JUNK.test(`${artist} ${title}`)) continue;
+
+      let score = 0;
+      const up = norm(r.uploader);
+      const tt = norm(r.title);
+      const artistHit = artistWords.filter((w) => up.includes(w) || tt.includes(w)).length;
+      if (artistWords.length > 0 && artistHit === artistWords.length) score += 40;
+      else score += 12 * artistHit;
+      const titleHit = titleWords.filter((w) => tt.includes(w)).length;
+      score += 14 * titleHit;
+      if (titleWords.length > 0 && titleHit === titleWords.length) score += 20;
+      if (targetDuration && targetDuration > 45) {
+        const drift = Math.abs(r.duration - targetDuration) / targetDuration;
+        if (drift < 0.02) score += 45;
+        else if (drift < 0.08) score += 30;
+        else if (drift < 0.18) score += 12;
+      }
+      if (/topic/i.test(r.uploader)) score += 10; // auto-generated artist channel
+      if (/official/i.test(r.title)) score += 4;
+
+      if (!best || score > best.score) best = { song: r, score };
+    }
+    // require a confident match: artist present AND title present
+    if (best) {
+      const tt = norm(best.song.title);
+      const up = norm(best.song.uploader);
+      const artistOk = artistWords.some((w) => up.includes(w) || tt.includes(w));
+      const titleOk = titleWords.some((w) => tt.includes(w));
+      if (!artistOk || !titleOk) best = null;
+    }
+  } catch {
+    best = null;
+  }
+
+  const entry = {
+    videoId: best?.song.videoId ?? null,
+    dur: best?.song.duration ?? null,
+    at: Date.now(),
+  };
+  if (matchCache.size > 500) matchCache.clear();
+  matchCache.set(key, entry);
+  return { videoId: entry.videoId, duration: entry.dur };
+}
+
 /* ------------------------------ yt-dlp audio ------------------------------ */
 
 const AUDIO_TTL = 4 * 60 * 60 * 1000;
