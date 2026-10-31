@@ -12,6 +12,7 @@ import { usePlayer } from "@/lib/store/player";
 import { haptic } from "@/lib/telegram";
 import { useT } from "@/lib/i18n";
 import { LANG_COUNTRY, resolveLang, useSettings } from "@/lib/store/settings";
+import { useMounted } from "@/lib/use-mounted";
 import { cn } from "@/lib/utils";
 
 type TimeRange = "week" | "month" | "year";
@@ -46,15 +47,19 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
   const [stations, setStations] = useState<Track[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // hydration guard: server and first client paint render identical defaults,
+  // real persisted/Telegram values kick in after mount
+  const mounted = useMounted();
   // real per-country tops (Apple charts) — honest data, no inventions.
   // The storefront follows the interface language (from Telegram) unless the
   // user picks a specific country — the choice is remembered.
   const settings = useSettings();
   const uiLang = resolveLang(settings);
-  const autoCountry = LANG_COUNTRY[uiLang];
-  const country = settings.chartCountry === "auto" ? autoCountry : settings.chartCountry;
+  const autoCountry = mounted ? LANG_COUNTRY[uiLang] : "ru";
+  const chartCountry = mounted ? settings.chartCountry : "auto";
+  const country = chartCountry === "auto" ? autoCountry : chartCountry;
   const [countryTracks, setCountryTracks] = useState<Track[]>([]);
-  const [countryLoading, setCountryLoading] = useState(false);
+  const [countryLoading, setCountryLoading] = useState(true);
   const countrySeq = useRef(0);
 
   const playTrack = usePlayer((s) => s.playTrack);
@@ -94,8 +99,10 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
 
   // real per-country chart feed (cached server-side for an hour)
   useEffect(() => {
+    if (!mounted) return;
     if (country === "world") {
       setCountryTracks([]);
+      setCountryLoading(false);
       return;
     }
     let cancelled = false;
@@ -117,7 +124,7 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
     return () => {
       cancelled = true;
     };
-  }, [country]);
+  }, [country, mounted]);
 
   const heroQueue = useMemo(() => tracks.slice(0, 20), [tracks]);
   const startWave = () => {
@@ -176,6 +183,61 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
             </span>
           </div>
         </button>
+      </section>
+
+      {/* Топы по странам — официальные чарты Apple, сразу после героя.
+          Страна по умолчанию следует за языком Telegram, выбор запоминается. */}
+      <section aria-label={t("home_by_country")}>
+        <h2 className="flex items-center gap-2 text-[17px] font-semibold text-white">
+          <Globe className="h-5 w-5 text-sky-400" />
+          {t("home_by_country")}
+        </h2>
+        <p className="mb-3 mt-0.5 text-[12px] text-white/35">{t("home_country_source")}</p>
+        <div className="scrollbar-none -mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1">
+          <GenreChip
+            active={chartCountry === "auto"}
+            onClick={() => settings.setChartCountry("auto")}
+            label={`🌐 ${t("home_country_auto")}: ${COUNTRIES.find((c) => c.code === autoCountry)?.flag ?? ""}`}
+          />
+          <GenreChip active={country === "world"} onClick={() => settings.setChartCountry("world")} label={`🌍 ${t("home_country_global")}`} />
+          {COUNTRIES.map((c) => (
+            <GenreChip
+              key={c.code}
+              active={chartCountry !== "auto" && country === c.code}
+              onClick={() => settings.setChartCountry(c.code)}
+              label={`${c.flag} ${c.name}`}
+            />
+          ))}
+        </div>
+        {country === "world" ? (
+          <div className="space-y-0.5">
+            {tracks.slice(0, 10).map((track, i) => (
+              <TrackRow key={track.id} track={track} queue={tracks} rank={i + 1} />
+            ))}
+          </div>
+        ) : countryLoading ? (
+          <div className="space-y-2">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-3 px-3 py-2.5">
+                <Skeleton className="h-12 w-12 rounded-xl bg-white/[0.06]" />
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="h-3.5 w-3/5 bg-white/[0.06]" />
+                  <Skeleton className="h-3 w-2/5 bg-white/[0.04]" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : countryTracks.length > 0 ? (
+          <div className="space-y-0.5">
+            {countryTracks.map((track, i) => (
+              <TrackRow key={track.id} track={track} queue={countryTracks} rank={i + 1} />
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-2xl border border-white/[0.06] bg-white/[0.03] px-5 py-6 text-center text-[13px] text-white/45">
+            {t("load_failed")}
+          </p>
+        )}
       </section>
 
       {/* Time range toggle */}
@@ -251,61 +313,6 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
               />
             ))}
           </div>
-        )}
-      </section>
-
-      {/* Real tops by country (Apple charts) — official feeds, no inventions.
-          Default storefront follows the Telegram language, user can pick any. */}
-      <section aria-label={t("home_by_country")}>
-        <h2 className="flex items-center gap-2 text-[17px] font-semibold text-white">
-          <Globe className="h-5 w-5 text-sky-400" />
-          {t("home_by_country")}
-        </h2>
-        <p className="mb-3 mt-0.5 text-[12px] text-white/35">{t("home_country_source")}</p>
-        <div className="scrollbar-none -mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1">
-          <GenreChip
-            active={settings.chartCountry === "auto"}
-            onClick={() => settings.setChartCountry("auto")}
-            label={`🌐 ${t("home_country_auto")}: ${COUNTRIES.find((c) => c.code === autoCountry)?.flag ?? ""}`}
-          />
-          <GenreChip active={country === "world"} onClick={() => settings.setChartCountry("world")} label={`🌍 ${t("home_country_global")}`} />
-          {COUNTRIES.map((c) => (
-            <GenreChip
-              key={c.code}
-              active={settings.chartCountry !== "auto" && country === c.code}
-              onClick={() => settings.setChartCountry(c.code)}
-              label={`${c.flag} ${c.name}`}
-            />
-          ))}
-        </div>
-        {country === "world" ? (
-          <div className="space-y-0.5">
-            {tracks.slice(0, 10).map((track, i) => (
-              <TrackRow key={track.id} track={track} queue={tracks} rank={i + 1} />
-            ))}
-          </div>
-        ) : countryLoading ? (
-          <div className="space-y-2">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="flex items-center gap-3 px-3 py-2.5">
-                <Skeleton className="h-12 w-12 rounded-xl bg-white/[0.06]" />
-                <div className="flex-1 space-y-2">
-                  <Skeleton className="h-3.5 w-3/5 bg-white/[0.06]" />
-                  <Skeleton className="h-3 w-2/5 bg-white/[0.04]" />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : countryTracks.length > 0 ? (
-          <div className="space-y-0.5">
-            {countryTracks.map((track, i) => (
-              <TrackRow key={track.id} track={track} queue={countryTracks} rank={i + 1} />
-            ))}
-          </div>
-        ) : (
-          <p className="rounded-2xl border border-white/[0.06] bg-white/[0.03] px-5 py-6 text-center text-[13px] text-white/45">
-            {t("load_failed")}
-          </p>
         )}
       </section>
 

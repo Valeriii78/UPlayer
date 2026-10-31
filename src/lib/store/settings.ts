@@ -42,9 +42,21 @@ export const useSettings = create<SettingsState>()(
       // v1 stored a "theme" choice; the light theme produced unreadable
       // contrast, so the app is a single dark theme now — drop the key.
       migrate: (persisted) => {
-        const s = { ...((persisted ?? {}) as Record<string, unknown>) };
-        delete s.theme;
-        return s as unknown as SettingsState;
+        // v1 stored a "theme" choice; the light theme produced unreadable
+        // contrast, so the app is a single dark theme now — drop the key.
+        // Defensive: always return a complete data state, never throw.
+        try {
+          const s = ((persisted ?? {}) as Record<string, unknown>);
+          return {
+            lang: s.lang === "en" || s.lang === "az" || s.lang === "ru" ? s.lang : "auto",
+            detectedLang: s.detectedLang === "en" || s.detectedLang === "az" ? s.detectedLang : "ru",
+            chartCountry: typeof s.chartCountry === "string" ? s.chartCountry : "auto",
+            autoplay: s.autoplay !== false,
+            hidePreviews: s.hidePreviews === true,
+          } as SettingsState;
+        } catch {
+          return { lang: "auto", detectedLang: "ru", chartCountry: "auto", autoplay: true, hidePreviews: false } as SettingsState;
+        }
       },
     }
   )

@@ -19,6 +19,7 @@ import { useLibrary } from "@/lib/store/library";
 import { useSettings } from "@/lib/store/settings";
 import { getTgUser, initTelegram } from "@/lib/telegram";
 import { registerServiceWorker } from "@/lib/pwa";
+import { useMounted } from "@/lib/use-mounted";
 import { useT } from "@/lib/i18n";
 
 export function AppShell() {
@@ -26,6 +27,10 @@ export function AppShell() {
   const [tab, setTab] = useState<TabId>("home");
   const [waveSignal, setWaveSignal] = useState(0);
   const [waveOpen, setWaveOpen] = useState(false);
+  // hydration guard: persisted stores (settings/library) rehydrate on the
+  // client with different values than the server render — render the
+  // persisted-driven UI only after mount so the HTML always matches
+  const mounted = useMounted();
 
   const setDetectedLang = useSettings((s) => s.setDetectedLang);
   const lang = useSettings((s) => s.lang);
@@ -100,7 +105,7 @@ export function AppShell() {
   };
 
   return (
-    <div className={cnApp()} lang={lang === "auto" ? undefined : lang}>
+    <div className={cnApp()} lang={mounted && lang !== "auto" ? lang : undefined}>
       {/* Header */}
       <header className="relative z-20 shrink-0 border-b border-white/[0.05] bg-[#0B0B0F]/90 px-4 pb-3 pt-[max(14px,env(safe-area-inset-top))] backdrop-blur-xl">
         <div className="flex items-center justify-between">
@@ -126,7 +131,7 @@ export function AppShell() {
             </div>
           </div>
 
-          {likeCount > 0 && (
+          {mounted && likeCount > 0 && (
             <div
               className="flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-[12px] font-medium text-white/70"
               title="В избранном · прослушиваний"
