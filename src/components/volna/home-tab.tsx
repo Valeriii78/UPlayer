@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Flame, RefreshCcw, Sparkles, Play, RadioTower } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Flame, Globe, RefreshCcw, Sparkles, Play, RadioTower } from "lucide-react";
 import { Track } from "@/lib/types";
 import { AUDIUS_GENRES, fetchTrending, fetchUnderground, genreLabel } from "@/lib/audius-client";
 import { topStations } from "@/lib/radio-client";
@@ -20,6 +20,18 @@ const TIME_RANGES: TimeRange[] = ["week", "month", "year"];
 
 const CHIP_GENRES = AUDIUS_GENRES.slice(0, 12);
 
+const COUNTRIES: Array<{ code: string; flag: string; name: string }> = [
+  { code: "ua", flag: "🇺🇦", name: "Украина" },
+  { code: "ru", flag: "🇷🇺", name: "Россия" },
+  { code: "us", flag: "🇺🇸", name: "USA" },
+  { code: "gb", flag: "🇬🇧", name: "UK" },
+  { code: "de", flag: "🇩🇪", name: "Deutschland" },
+  { code: "pl", flag: "🇵🇱", name: "Polska" },
+  { code: "tr", flag: "🇹🇷", name: "Türkiye" },
+  { code: "kz", flag: "🇰🇿", name: "Қазақстан" },
+  { code: "az", flag: "🇦🇿", name: "Azərbaycan" },
+];
+
 export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
   const t = useT();
   const [time, setTime] = useState<TimeRange>("week");
@@ -29,6 +41,11 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
   const [stations, setStations] = useState<Track[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // real per-country tops (Apple Music RSS) — honest data, no inventions
+  const [country, setCountry] = useState<string>("ua");
+  const [countryTracks, setCountryTracks] = useState<Track[]>([]);
+  const [countryLoading, setCountryLoading] = useState(false);
+  const countrySeq = useRef(0);
 
   const playTrack = usePlayer((s) => s.playTrack);
 
@@ -64,6 +81,33 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
       cancelled = true;
     };
   }, []);
+
+  // real per-country chart feed (cached server-side for an hour)
+  useEffect(() => {
+    if (country === "world") {
+      setCountryTracks([]);
+      return;
+    }
+    let cancelled = false;
+    const seq = ++countrySeq.current;
+    setCountryLoading(true);
+    fetch(`/api/apple/chart?country=${country}&limit=20`)
+      .then((r) => (r.ok ? r.json() : { tracks: [] }))
+      .then((j: { tracks?: Track[] }) => {
+        if (cancelled || seq !== countrySeq.current) return;
+        setCountryTracks(j.tracks ?? []);
+        setCountryLoading(false);
+      })
+      .catch(() => {
+        if (!cancelled && seq === countrySeq.current) {
+          setCountryTracks([]);
+          setCountryLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [country]);
 
   const heroQueue = useMemo(() => tracks.slice(0, 20), [tracks]);
   const startWave = () => {
@@ -233,6 +277,49 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
           </div>
         </section>
       )}
+
+      {/* Real tops by country (Apple Music RSS) */}
+      <section aria-label={t("home_by_country")}>
+        <h2 className="mb-3 flex items-center gap-2 text-[17px] font-semibold text-white">
+          <Globe className="h-5 w-5 text-sky-400" />
+          {t("home_by_country")}
+        </h2>
+        <div className="scrollbar-none -mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1">
+          <GenreChip active={country === "world"} onClick={() => setCountry("world")} label={`🌍 ${t("home_country_global")}`} />
+          {COUNTRIES.map((c) => (
+            <GenreChip key={c.code} active={country === c.code} onClick={() => setCountry(c.code)} label={`${c.flag} ${c.name}`} />
+          ))}
+        </div>
+        {country === "world" ? (
+          <div className="space-y-0.5">
+            {tracks.slice(0, 10).map((track, i) => (
+              <TrackRow key={track.id} track={track} queue={tracks} rank={i + 1} />
+            ))}
+          </div>
+        ) : countryLoading ? (
+          <div className="space-y-2">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-3 px-3 py-2.5">
+                <Skeleton className="h-12 w-12 rounded-xl bg-white/[0.06]" />
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="h-3.5 w-3/5 bg-white/[0.06]" />
+                  <Skeleton className="h-3 w-2/5 bg-white/[0.04]" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : countryTracks.length > 0 ? (
+          <div className="space-y-0.5">
+            {countryTracks.map((track, i) => (
+              <TrackRow key={track.id} track={track} queue={countryTracks} rank={i + 1} />
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-2xl border border-white/[0.06] bg-white/[0.03] px-5 py-6 text-center text-[13px] text-white/45">
+            {t("load_failed")}
+          </p>
+        )}
+      </section>
 
       {/* Live radio */}
       {stations.length > 0 && (

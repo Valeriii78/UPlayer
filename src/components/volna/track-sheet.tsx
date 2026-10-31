@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { offlineHas, offlineRemove, offlineSave } from "@/lib/offline-store";
 import { Track } from "@/lib/types";
 import { usePlayer } from "@/lib/store/player";
 import { useLibrary } from "@/lib/store/library";
@@ -133,6 +134,30 @@ export function TrackSheet({ track, queue, open, onClose }: { track: Track; queu
       icon: Heart,
       label: liked ? t("act_unlike") : t("act_like"),
       onClick: act(() => toggleLike(track)),
+    },
+    {
+      icon: Download,
+      label: t("act_offline"),
+      hidden:
+        !track.streamUrl || track.live || track.source === "youtube" || track.source === "soundcloud" || track.source === "radio",
+      onClick: () => {
+        haptic("light");
+        void (async () => {
+          try {
+            const has = await offlineHas(track.id);
+            if (has) {
+              await offlineRemove(track.id);
+              toast.success(t("offline_removed"));
+            } else {
+              await offlineSave(track);
+              toast.success(t("offline_saved"));
+            }
+          } catch {
+            toast.error(t("offline_unavailable"));
+          }
+        })();
+        onClose();
+      },
     },
     {
       icon: Download,

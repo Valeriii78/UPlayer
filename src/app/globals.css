@@ -142,16 +142,39 @@
 }
 
 /* ---------------------------------------------------------------
-   Light theme — the whole dark UI is inverted, artwork is flipped
-   back with a counter-filter (cheap but consistent light mode).
+   Light theme — real light tokens (no inversion). Dark components
+   hardcode white-on-dark utilities, so .theme-light remaps the most
+   common ones to dark-on-light values. Artwork stays untouched.
    --------------------------------------------------------------- */
 .theme-light {
-  filter: invert(0.93) hue-rotate(180deg);
-  background: #f4f2f8;
+  background: #f4f4f8;
+  color: #14141a;
+  filter: none;
 }
-.theme-light img,
-.theme-light video,
-.theme-light canvas,
-.theme-light svg [data-keep-colors] {
-  filter: invert(0.93) hue-rotate(180deg);
+.theme-light .text-white {
+  color: #14141a;
+}
+.theme-light [class*="text-white/"] {
+  color: rgba(20, 20, 26, 0.62);
+}
+.theme-light [class*="text-white/"][class*="/3"] {
+  color: rgba(20, 20, 26, 0.45);
+}
+.theme-light [class*="bg-white/"] {
+  background-color: rgba(20, 20, 26, 0.06);
+}
+.theme-light [class*="border-white/"] {
+  border-color: rgba(20, 20, 26, 0.12);
+}
+.theme-light [class*="bg-[#0B0B0F]"] {
+  background-color: rgba(250, 250, 253, 0.92);
+}
+.theme-light [class*="bg-[#0b0b0f]"] {
+  background-color: rgba(250, 250, 253, 0.92);
+}
+.theme-light [class*="bg-[#15131C]"] {
+  background-color: #ffffff;
+}
+.theme-light [class*="bg-[#15131c]"] {
+  background-color: #ffffff;
 }

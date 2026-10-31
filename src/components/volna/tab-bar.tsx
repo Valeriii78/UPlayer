@@ -1,28 +1,28 @@
 "use client";
 
-import { Home, Radio, Search, User, Waves } from "lucide-react";
+import { Home, Library, ListMusic, Radio, Search } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-export type TabId = "home" | "search" | "wave" | "radio" | "profile";
+export type TabId = "home" | "search" | "radio" | "library" | "playlists";
 
 const TAB_ICONS: Record<TabId, typeof Home> = {
   home: Home,
   search: Search,
-  wave: Waves,
   radio: Radio,
-  profile: User,
+  library: Library,
+  playlists: ListMusic,
 };
 
 const LABEL_KEYS: Record<TabId, string> = {
   home: "tab_home",
   search: "tab_search",
-  wave: "tab_wave",
   radio: "tab_radio",
-  profile: "tab_profile",
+  library: "tab_library",
+  playlists: "tab_playlists",
 };
 
-const TAB_ORDER: TabId[] = ["home", "search", "wave", "radio", "profile"];
+const TAB_ORDER: TabId[] = ["home", "search", "radio", "library", "playlists"];
 
 interface TabBarProps {
   active: TabId;

@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion, Reorder, useDragControls } from "framer-motion";
 import {
   ChevronDown,
   ChevronLeft,
+  Download,
   GripVertical,
   Heart,
   ListMusic,
@@ -30,8 +31,11 @@ import { useLibrary } from "@/lib/store/library";
 import { startArtistRadio, startSimilarMix } from "@/lib/mix";
 import { formatDuration } from "@/lib/format";
 import { genreLabel } from "@/lib/audius-client";
+import { offlineHas, offlineRemove, offlineSave } from "@/lib/offline-store";
 import { Artwork } from "@/components/volna/artwork";
 import { TimerCard } from "@/components/volna/timer-card";
+import { LyricsSheet } from "@/components/volna/lyrics-sheet";
+import { AdSlot } from "@/components/volna/ad-slot";
 import { useT } from "@/lib/i18n";
 import { Slider } from "@/components/ui/slider";
 import { haptic } from "@/lib/telegram";
@@ -63,6 +67,9 @@ export function FullPlayer() {
 
   const [queueOpen, setQueueOpen] = useState(false);
   const [timerOpen, setTimerOpen] = useState(false);
+  const [lyricsOpen, setLyricsOpen] = useState(false);
+  const [savedOffline, setSavedOffline] = useState(false);
+  const [savingOffline, setSavingOffline] = useState(false);
   const [mixBusy, setMixBusy] = useState<"radio" | "similar" | null>(null);
   const t = useT();
 
@@ -71,11 +78,54 @@ export function FullPlayer() {
 
   const isRadio = current?.source === "radio";
   const hasAuthorRadio = !isRadio && current?.source !== "deezer";
-  const headerLabel = isRadio
-    ? "Волна · прямой эфир"
-    : current?.previewOnly
-      ? "Волна · превью 30 с"
-      : "Волна · сейчас играет";
+
+  // offline save availability: direct-URL sources only (no HLS, no iframe)
+  const offlineCapable = Boolean(
+    current &&
+      current.streamUrl &&
+      !current.live &&
+      current.source !== "youtube" &&
+      current.source !== "soundcloud" &&
+      current.source !== "radio"
+  );
+
+  useEffect(() => {
+    if (!current) return;
+    let cancelled = false;
+    void offlineHas(current.id).then((ok) => !cancelled && setSavedOffline(ok));
+    return () => {
+      cancelled = true;
+    };
+  }, [current]);
+
+  const toggleOffline = async () => {
+    if (!current) return;
+    haptic("light");
+    if (savedOffline) {
+      try {
+        await offlineRemove(current.id);
+        setSavedOffline(false);
+        toast.success(t("offline_removed"));
+      } catch {
+        toast.error(t("import_failed"));
+      }
+      return;
+    }
+    if (!offlineCapable) {
+      toast.info(t("offline_unavailable"));
+      return;
+    }
+    setSavingOffline(true);
+    try {
+      await offlineSave(current);
+      setSavedOffline(true);
+      toast.success(t("offline_saved"));
+    } catch {
+      toast.error(t("offline_unavailable"));
+    } finally {
+      setSavingOffline(false);
+    }
+  };
 
   const pct = duration > 0 ? (progress / duration) * 100 : 0;
 
@@ -176,16 +226,30 @@ export function FullPlayer() {
               >
                 <ChevronDown className="h-6 w-6" />
               </button>
-              <p className="max-w-[45%] truncate text-[11px] font-semibold uppercase tracking-[0.2em] text-white/35">
-                {headerLabel}
-              </p>
-              {current.genre ? (
-                <span className="max-w-[120px] truncate rounded-full bg-white/[0.07] px-2.5 py-1 text-[11px] font-medium text-white/60">
-                  {genreLabel(current.genre)}
+              {/* «ИГРАЕТ» / «ПАУЗА» — as in the original */}
+              <div className="flex items-center gap-2" aria-live="polite">
+                {isPlaying && (
+                  <span className="relative flex h-1.5 w-1.5">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                  </span>
+                )}
+                <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-white/45">
+                  {isRadio ? "Волна · эфир" : isPlaying ? t("player_playing") : "Пауза"}
                 </span>
-              ) : (
-                <span className="w-10" />
-              )}
+              </div>
+              <button
+                type="button"
+                aria-label={t("act_queue")}
+                onClick={() => {
+                  haptic("light");
+                  setQueueOpen(true);
+                }}
+                className="flex h-10 items-center gap-1.5 rounded-full bg-white/[0.06] px-3.5 text-[12.5px] font-medium text-white/80 transition-colors hover:bg-white/[0.1]"
+              >
+                <ListMusic className="h-4 w-4" />
+                {t("act_queue")}
+              </button>
             </div>
 
             <div className="volna-scroll mt-4 flex flex-1 flex-col overflow-y-auto sm:justify-center">
@@ -227,82 +291,6 @@ export function FullPlayer() {
                     fill={liked ? "currentColor" : "none"}
                     strokeWidth={1.6}
                   />
-                </button>
-              </div>
-
-              {/* in-playback mixes: author radio / similar mix / queue */}
-              <div
-                className={cn("mt-4 grid gap-2", hasAuthorRadio ? "grid-cols-3" : "grid-cols-2")}
-                role="group"
-                aria-label="Миксы и очередь"
-              >
-                {!hasAuthorRadio ? null : (
-                  <MixPill
-                    icon={mixBusy === "radio" ? Loader2 : User}
-                    spinning={mixBusy === "radio"}
-                    label="Автор"
-                    title={`Радио автора — ${current.artist}`}
-                    onClick={() => void launchRadio()}
-                  />
-                )}
-                <MixPill
-                  icon={mixBusy === "similar" ? Loader2 : Sparkles}
-                  spinning={mixBusy === "similar"}
-                  label={isRadio ? "Станции" : "Похожее"}
-                  title={isRadio ? "Похожие станции по тегу" : "Похожий микс из похожих композиций"}
-                  onClick={() => void launchSimilar()}
-                />
-                <MixPill
-                  icon={ListMusic}
-                  label={queue.length > 1 ? `Очередь · ${queue.length}` : "Очередь"}
-                  title="Очередь плейлиста — порядок можно менять"
-                  onClick={() => {
-                    haptic("light");
-                    setQueueOpen(true);
-                  }}
-                />
-              </div>
-
-              {/* share / listen together / sleep timer */}
-              <div className="mt-2 flex items-center justify-center gap-2">
-                <button
-                  type="button"
-                  title={t("listen_together")}
-                  aria-label={t("listen_together")}
-                  onClick={() => {
-                    haptic("light");
-                    setRoomOpen(true);
-                  }}
-                  className="flex h-9 items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.05] px-3.5 text-[12px] font-medium text-white/70 transition-all hover:bg-white/[0.1] hover:text-white active:scale-95"
-                >
-                  <Users className="h-3.5 w-3.5" />
-                  {t("listen_together")}
-                </button>
-                <button
-                  type="button"
-                  title={t("sleep_timer")}
-                  aria-label={t("sleep_timer")}
-                  onClick={() => {
-                    haptic("light");
-                    setTimerOpen(true);
-                  }}
-                  className="flex h-9 items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.05] px-3.5 text-[12px] font-medium text-white/70 transition-all hover:bg-white/[0.1] hover:text-white active:scale-95"
-                >
-                  <TimerIcon className="h-3.5 w-3.5" />
-                  {t("sleep_timer")}
-                </button>
-                <button
-                  type="button"
-                  title={t("act_share")}
-                  aria-label={t("act_share")}
-                  onClick={() => {
-                    haptic("light");
-                    void shareCurrent();
-                  }}
-                  className="flex h-9 items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.05] px-3.5 text-[12px] font-medium text-white/70 transition-all hover:bg-white/[0.1] hover:text-white active:scale-95"
-                >
-                  <Share2 className="h-3.5 w-3.5" />
-                  {t("act_share")}
                 </button>
               </div>
 
@@ -415,8 +403,107 @@ export function FullPlayer() {
                   aria-label="Громкость"
                 />
               </div>
+
+              {/* the four card actions, as in the original:
+                  Текст · Поделиться · Офлайн · Очередь */}
+              <div className="mt-4 grid grid-cols-4 gap-2" role="group" aria-label="Действия с треком">
+                <PlayerAction
+                  icon={<ListMusic className="h-5 w-5" />}
+                  label={t("act_lyrics")}
+                  onClick={() => {
+                    haptic("light");
+                    setLyricsOpen(true);
+                  }}
+                />
+                <PlayerAction
+                  icon={<Share2 className="h-5 w-5" />}
+                  label={t("act_share")}
+                  onClick={() => {
+                    haptic("light");
+                    void shareCurrent();
+                  }}
+                />
+                <PlayerAction
+                  icon={
+                    savingOffline ? (
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                    ) : savedOffline ? (
+                      <Download className="h-5 w-5 text-violet-400" />
+                    ) : (
+                      <Download className="h-5 w-5" />
+                    )
+                  }
+                  label={savedOffline ? t("offline_saved") : t("act_offline")}
+                  onClick={() => void toggleOffline()}
+                />
+                <PlayerAction
+                  icon={<ListMusic className="h-5 w-5" />}
+                  label={t("act_queue")}
+                  onClick={() => {
+                    haptic("light");
+                    setQueueOpen(true);
+                  }}
+                />
+              </div>
+
+              {/* mixes & extras: author radio / similar / together / timer */}
+              <div className="mt-2.5 flex items-center justify-center gap-2">
+                {!hasAuthorRadio ? null : (
+                  <MixPill
+                    icon={mixBusy === "radio" ? Loader2 : User}
+                    spinning={mixBusy === "radio"}
+                    label="Автор"
+                    title={`Радио автора — ${current.artist}`}
+                    onClick={() => void launchRadio()}
+                  />
+                )}
+                <MixPill
+                  icon={mixBusy === "similar" ? Loader2 : Sparkles}
+                  spinning={mixBusy === "similar"}
+                  label={isRadio ? "Станции" : "Похожее"}
+                  title={isRadio ? "Похожие станции по тегу" : "Похожий микс из похожих композиций"}
+                  onClick={() => void launchSimilar()}
+                />
+                <button
+                  type="button"
+                  title={t("listen_together")}
+                  aria-label={t("listen_together")}
+                  onClick={() => {
+                    haptic("light");
+                    setRoomOpen(true);
+                  }}
+                  className="flex h-9 items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.05] px-3.5 text-[12px] font-medium text-white/70 transition-all hover:bg-white/[0.1] hover:text-white active:scale-95"
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  {t("listen_together")}
+                </button>
+                <button
+                  type="button"
+                  title={t("sleep_timer")}
+                  aria-label={t("sleep_timer")}
+                  onClick={() => {
+                    haptic("light");
+                    setTimerOpen(true);
+                  }}
+                  className="flex h-9 items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.05] px-3.5 text-[12px] font-medium text-white/70 transition-all hover:bg-white/[0.1] hover:text-white active:scale-95"
+                >
+                  <TimerIcon className="h-3.5 w-3.5" />
+                  {t("sleep_timer")}
+                </button>
+              </div>
+
+              {/* ad slot at the bottom, as in the original */}
+              <AdSlot slot="player" className="mt-5" />
             </div>
           </div>
+
+          {/* ------------------------- lyrics sheet ------------------------- */}
+          <LyricsSheet
+            open={lyricsOpen}
+            onClose={() => setLyricsOpen(false)}
+            track={current ? { title: current.title, artist: current.artist, duration: duration || current.duration } : null}
+            progress={progress}
+          />
 
           {/* ------------------------- timer sheet ------------------------- */}
           <AnimatePresence>
@@ -525,6 +612,28 @@ export function FullPlayer() {
         </motion.div>
       )}
     </AnimatePresence>
+  );
+}
+
+/** Square card action (Текст / Поделиться / Офлайн / Очередь) — as in the original. */
+function PlayerAction({
+  icon,
+  label,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex h-[64px] flex-col items-center justify-center gap-1 rounded-2xl border border-white/[0.06] bg-white/[0.04] text-white/75 transition-all hover:bg-white/[0.08] hover:text-white active:scale-95"
+    >
+      {icon}
+      <span className="text-[10.5px] font-medium">{label}</span>
+    </button>
   );
 }
 

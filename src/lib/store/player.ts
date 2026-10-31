@@ -3,17 +3,20 @@
 import { create } from "zustand";
 import { Track } from "@/lib/types";
 import { resolveArchivePlayback } from "@/lib/archive-client";
+import { YtController, getYtController } from "@/lib/yt-embed";
 import { useLibrary } from "@/lib/store/library";
 import { useSettings } from "@/lib/store/settings";
 import { RoomAction } from "@/lib/room-protocol";
 import { haptic } from "@/lib/telegram";
 
 /**
- * Global audio player built on a single HTMLAudioElement singleton.
+ * Global audio player built on two interchangeable backends:
+ *  - a single HTMLAudioElement singleton (direct URLs, HLS via hls.js);
+ *  - the official YouTube IFrame player (hidden) for source: "youtube" —
+ *    the same approach the original app uses («встроенный плеер»), it works
+ *    in any browser/webview without server-side audio extraction.
  * Handles queue, repeat, shuffle, seeking and error recovery.
  * Archive tracks resolve their direct MP3 URL lazily right before playback.
- * SoundCloud tracks stream HLS: hls.js (lazy-loaded) feeds the same element
- * via MSE; Safari uses its native HLS support instead.
  */
 interface PlayerState {
   current: Track | null;
@@ -171,6 +174,21 @@ export function onAudioReady(cb: (a: HTMLAudioElement) => void): void {
   else pending.push(cb);
 }
 
+// --- YouTube IFrame backend (lazy: never touched during SSR) ---------------
+let ytCtl: YtController | null = null;
+
+function ytOf(): YtController | null {
+  if (typeof window === "undefined") return null;
+  if (!ytCtl) {
+    try {
+      ytCtl = getYtController();
+    } catch {
+      return null;
+    }
+  }
+  return ytCtl;
+}
+
 function bindEngine(
   get: () => PlayerState,
   set: (partial: Partial<PlayerState>) => void
@@ -221,6 +239,45 @@ function bindEngine(
 export const usePlayer = create<PlayerState>()((set, get) => {
   bindEngine(get, (p) => set(p));
 
+  // YouTube IFrame backend: mirror the audio element events (client only)
+  const yt = ytOf();
+  if (yt) {
+    let ytListenAt = 0;
+    yt.onState = (st) => {
+      if (st === "playing") {
+        const now = Date.now();
+        if (ytListenAt > 0) {
+          const delta = Math.min(10, (now - ytListenAt) / 1000);
+          if (delta > 0) useLibrary.getState().registerListen(delta);
+        }
+        ytListenAt = now;
+        const patch: Partial<PlayerState> = { isPlaying: true, error: null, progress: yt.position() };
+        const d = yt.duration();
+        if (d > 0) patch.duration = d;
+        set(patch);
+      } else if (st === "paused") {
+        ytListenAt = 0;
+        set({ isPlaying: false });
+      } else if (st === "ended") {
+        ytListenAt = 0;
+        const s = get();
+        if (s.repeat && s.current) {
+          yt.seek(0);
+          yt.play();
+        } else {
+          s.next(true);
+        }
+      } else if (st === "error") {
+        ytListenAt = 0;
+        set({ isPlaying: false, error: "Не удалось загрузить трек" });
+        setTimeout(() => {
+          const s = get();
+          if (s.error && s.current) s.next(true);
+        }, 2500);
+      }
+    };
+  }
+
   const audioOf = () => getAudio();
 
   /** Archive tracks have no direct URL until we ask /api/archive/metadata. */
@@ -234,12 +291,58 @@ export const usePlayer = create<PlayerState>()((set, get) => {
   };
 
   const startCurrent = (track: Track, seekTo = 0) => {
-    const a = audioOf();
-    if (!a) return;
     set({ current: track, progress: 0, duration: track.duration || 0, error: null });
     useLibrary.getState().registerPlay(track);
 
+    // YouTube rides the IFrame player — no server extraction involved
+    if (track.source === "youtube" && track.nativeId) {
+      const a = audioOf();
+      if (a) {
+        try {
+          a.pause();
+        } catch {
+          /* nothing loaded */
+        }
+        a.removeAttribute("src");
+      }
+      const yt = ytOf();
+      if (!yt) {
+        set({ isPlaying: false, error: "Плеер недоступен" });
+        return;
+      }
+      void (async () => {
+        try {
+          await yt.load(track.nativeId!, true);
+        } catch {
+          set({ isPlaying: false, error: "Не удалось открыть YouTube-плеер" });
+          setTimeout(() => {
+            const s = get();
+            if (s.error && s.current?.id === track.id) s.next(true);
+          }, 2500);
+          return;
+        }
+        if (usePlayer.getState().current?.id !== track.id) return;
+        yt.setVolume(get().volume);
+        if (seekTo > 0) yt.seek(seekTo);
+        yt.play();
+        set({ isPlaying: true });
+      })();
+      return;
+    }
+
+    // switching to a regular source — silence the hidden YouTube player
+    const activeYt = ytOf();
+    if (activeYt) {
+      try {
+        activeYt.pause();
+      } catch {
+        /* not created yet */
+      }
+    }
+
     void (async () => {
+      const a = audioOf();
+      if (!a) return;
       let playable: Track;
       try {
         playable = await ensurePlayable(track);
@@ -370,8 +473,16 @@ export const usePlayer = create<PlayerState>()((set, get) => {
         s.roomSend({ type: a && !a.paused ? "pause" : "play", position: a?.currentTime ?? 0 });
         return;
       }
-      if (!a || !s.current) return;
+      if (!s.current) return;
       haptic("light");
+      if (s.current.source === "youtube") {
+        const yt = ytOf();
+        if (!yt) return;
+        if (yt.paused()) yt.play();
+        else yt.pause();
+        return;
+      }
+      if (!a) return;
       if (a.paused) {
         void a.play().catch(() => set({ isPlaying: false }));
       } else {
@@ -426,9 +537,18 @@ export const usePlayer = create<PlayerState>()((set, get) => {
         s.roomSend({ type: "prev" });
         return;
       }
-      if (a && a.currentTime > 4) {
-        a.currentTime = 0;
-        return;
+      if (s.current?.source === "youtube") {
+        const yt = ytOf();
+        if (yt && yt.position() > 4) {
+          yt.seek(0);
+          return;
+        }
+      } else {
+        const a = audioOf();
+        if (a && a.currentTime > 4) {
+          a.currentTime = 0;
+          return;
+        }
       }
       const prevIndex = s.index - 1;
       if (prevIndex < 0) {
@@ -448,15 +568,29 @@ export const usePlayer = create<PlayerState>()((set, get) => {
         set({ progress: seconds });
         return;
       }
+      if (s.current?.source === "youtube") {
+        const yt = ytOf();
+        if (yt) {
+          yt.seek(seconds);
+          set({ progress: seconds });
+        }
+        return;
+      }
       if (!a || !Number.isFinite(seconds)) return;
       a.currentTime = seconds;
       set({ progress: seconds });
     },
 
     setVolume: (v) => {
-      const a = audioOf();
       const clamped = Math.max(0, Math.min(1, v));
-      if (a) a.volume = clamped;
+      const s = get();
+      if (s.current?.source === "youtube") {
+        const yt = ytOf();
+        if (yt) yt.setVolume(clamped);
+      } else {
+        const a = audioOf();
+        if (a) a.volume = clamped;
+      }
       set({ volume: clamped });
     },
 

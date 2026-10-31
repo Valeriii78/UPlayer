@@ -2,12 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { toast, Toaster } from "sonner";
-import { Heart } from "lucide-react";
+import { Heart, X } from "lucide-react";
 import { TabBar, TabId } from "@/components/volna/tab-bar";
 import { HomeTab } from "@/components/volna/home-tab";
 import { SearchTab } from "@/components/volna/search-tab";
 import { WaveTab } from "@/components/volna/wave-tab";
 import { RadioTab } from "@/components/volna/radio-tab";
+import { LibraryTab } from "@/components/volna/library-tab";
+import { PlaylistsTab } from "@/components/volna/playlists-tab";
 import { ProfileTab } from "@/components/volna/profile-tab";
 import { MiniPlayer } from "@/components/volna/mini-player";
 import { FullPlayer } from "@/components/volna/full-player";
@@ -23,6 +25,8 @@ export function AppShell() {
   const t = useT();
   const [tab, setTab] = useState<TabId>("home");
   const [waveSignal, setWaveSignal] = useState(0);
+  const [waveOpen, setWaveOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [tgScheme, setTgScheme] = useState<"dark" | "light" | null>(null);
 
   const themeChoice = useSettings((s) => s.theme);
@@ -40,9 +44,9 @@ export function AppShell() {
   useEffect(() => {
     initTelegram();
     registerServiceWorker();
-    // detect language from Telegram user (RU/EN/AZ), fall back to browser
+    // detect language from Telegram user (RU/EN/AZ); plain browser — ru, like the original
     const tgUser = getTgUser();
-    const code = (tgUser?.langCode ?? (typeof navigator !== "undefined" ? navigator.language : "ru") ?? "ru").slice(0, 2);
+    const code = (tgUser?.langCode ?? "").slice(0, 2);
     setDetectedLang(code === "en" ? "en" : code === "az" ? "az" : "ru");
     const id = setTimeout(() => setTgScheme(getTgColorScheme()), 300);
     return () => clearTimeout(id);
@@ -95,7 +99,7 @@ export function AppShell() {
   const openWave = () => {
     useLibrary.getState().registerWave();
     setWaveSignal((s) => s + 1);
-    setTab("wave");
+    setWaveOpen(true);
   };
 
   return (
@@ -150,16 +154,60 @@ export function AppShell() {
         <div className={tab === "search" ? "block" : "hidden"}>
           <SearchTab />
         </div>
-        <div className={tab === "wave" ? "block" : "hidden"}>
-          <WaveTab startSignal={waveSignal} />
-        </div>
         <div className={tab === "radio" ? "block" : "hidden"}>
           <RadioTab />
         </div>
-        <div className={tab === "profile" ? "block" : "hidden"}>
-          <ProfileTab />
+        <div className={tab === "library" ? "block" : "hidden"}>
+          <LibraryTab onOpenProfile={() => setProfileOpen(true)} />
+        </div>
+        <div className={tab === "playlists" ? "block" : "hidden"}>
+          <PlaylistsTab />
         </div>
       </main>
+
+      {/* Wave — full-screen overlay (opened from the home hero) */}
+      {waveOpen && (
+        <div className="absolute inset-0 z-40 flex flex-col bg-[#0B0B0F]">
+          <div className="flex items-center justify-between px-4 pb-1 pt-3">
+            <span className="text-[12px] font-semibold uppercase tracking-[0.18em] text-white/40">
+              {t("tab_wave")}
+            </span>
+            <button
+              type="button"
+              aria-label="Закрыть волну"
+              onClick={() => setWaveOpen(false)}
+              className="rounded-full border border-white/[0.08] bg-white/[0.04] p-2 text-white/70 transition-colors hover:text-white"
+            >
+              <X className="h-[18px] w-[18px]" />
+            </button>
+          </div>
+          <div className="volna-scroll flex-1 overflow-y-auto pb-[120px]">
+            <WaveTab startSignal={waveSignal} />
+          </div>
+        </div>
+      )}
+
+      {/* Profile & achievements — overlay from the library */}
+      {profileOpen && (
+        <div className="absolute inset-0 z-40 flex flex-col bg-[#0B0B0F]">
+          <div className="flex items-center justify-between px-4 pb-1 pt-3">
+            <span className="text-[12px] font-semibold uppercase tracking-[0.18em] text-white/40">
+              {t("tab_profile")}
+            </span>
+            <button
+              type="button"
+              aria-label="Закрыть профиль"
+              onClick={() => setProfileOpen(false)}
+              className="rounded-full border border-white/[0.08] bg-white/[0.04] p-2 text-white/70 transition-colors hover:text-white"
+            >
+              <X className="h-[18px] w-[18px]" />
+            </button>
+          </div>
+          <div className="volna-scroll flex-1 overflow-y-auto pb-[120px]">
+            <ProfileTab />
+          </div>
+        </div>
+      )}
 
       {/* Players & nav */}
       <MiniPlayer />

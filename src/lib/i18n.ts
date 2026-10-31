@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { resolveLang, useSettings } from "@/lib/store/settings";
+import { resolveLang, useSettings, Lang } from "@/lib/store/settings";
 
 /** UI translations. Russian is the base language; fallback chain: lang -> ru -> key. */
 
@@ -18,7 +18,7 @@ const ru: Record<string, string> = {
   hero_kicker: "адаптивный поток",
   hero_title: "Моя волна",
   hero_sub: "Бесконечный поток музыки, который подстраивается под ваши лайки",
-  chart: "Чарт",
+  chart: "Популярное сейчас",
   period_week: "Неделя",
   period_month: "Месяц",
   period_year: "Год",
@@ -214,6 +214,85 @@ const ru: Record<string, string> = {
   wave_reason_genre: "Тяга к жанру",
   wave_like_aria: "Лайк — волна заучит ваш вкус",
   wave_skip_aria: "Скип — волна учтёт, что не понравилось",
+
+  // artist page
+  artist_play: "Слушать",
+  artist_popular: "Популярные треки",
+  artist_releases: "Альбомы и синглы",
+  artist_similar: "Похожие исполнители",
+  artist_listeners: "слушателей в месяц",
+
+  // search extras
+  search_history: "Вы искали",
+  search_artist: "Исполнитель",
+  search_history_clear: "Очистить",
+  search_paste_link: "Вставить ссылку из буфера",
+  search_paste_sub: "YouTube, SoundCloud, плейлист или альбом",
+  search_unavailable: "Временно недоступны: {list}",
+  search_link_parsed: "Трек найден — играем",
+  search_link_failed: "Не удалось разобрать ссылку",
+  search_link_empty: "Буфер обмена пуст",
+  search_link_playlist: "Плейлисты импортируются во вкладке «Плейлисты»",
+  search_link_unsupported: "Эта ссылка пока не поддерживается",
+
+  // full player
+  player_playing: "Играет",
+  player_from_queue: "Играет из очереди",
+  act_lyrics: "Текст",
+  act_offline: "Офлайн",
+  act_queue: "Очередь",
+  lyrics_empty: "Текст песни не найден",
+  lyrics_source: "Текст: LRCLIB",
+  offline_saving: "Сохраняем…",
+  offline_saved: "Сохранено",
+  offline_already: "Уже сохранено",
+  offline_unavailable: "Этот трек нельзя сохранить офлайн",
+  offline_removed: "Удалено из офлайна",
+
+  // library
+  tab_library: "Библиотека",
+  tab_playlists: "Плейлисты",
+  lib_tab_tracks: "Треки",
+  lib_tab_favorites: "Избранное",
+  lib_tab_offline: "Офлайн",
+  lib_tab_history: "История",
+  lib_tracks_empty: "Здесь будут треки, которые вы слушали",
+  lib_favorites_empty: "Нажмите на сердечко у трека — он появится здесь.",
+  lib_offline_empty: "Нажмите «Сохранить офлайн» в меню трека — и он появится здесь.",
+  lib_history_empty: "История пуста — она появится после первого прослушанного трека.",
+  lib_used: "Занято",
+
+  // playlists & import
+  playlists_empty: "Плейлистов пока нет.",
+  playlists_create: "Создать плейлист",
+  playlists_name: "Название плейлиста",
+  playlist_delete: "Удалить плейлист",
+  playlist_delete_confirm: "Точно удалить?",
+  playlist_empty_detail: "Добавляйте треки через меню «⋯» у любого трека.",
+  playlist_play_all: "Играть всё",
+  playlist_tracks_n: "{n} треков",
+  import_title: "Импорт музыки",
+  import_tab_link: "По ссылке",
+  import_tab_list: "Списком",
+  import_hint: "Ссылка на плейлист или альбом: YouTube, Яндекс Музыка, SoundCloud, Audius",
+  import_placeholder: "https://music.yandex.ru/playlists/…",
+  import_start: "Импортировать",
+  import_stop: "Остановить",
+  import_added: "добавлено",
+  import_skipped: "пропущено",
+  import_done: "Готово",
+  import_failed: "Не удалось",
+  import_list_hint: "По треку на строку: «Исполнитель — Название»",
+  import_list_placeholder: "Miyagi — In Love\nColdplay — Yellow",
+  import_unsupported: "Эта ссылка пока не поддерживается — попробуйте YouTube, SoundCloud или Audius",
+  import_empty_list: "В списке нет ни одного трека",
+
+  // ads
+  ad_label: "Реклама",
+
+  // home
+  home_by_country: "Топы по странам",
+  home_country_global: "Мир",
 };
 
 const en: Record<string, string> = {
@@ -227,7 +306,7 @@ const en: Record<string, string> = {
   hero_kicker: "adaptive stream",
   hero_title: "My wave",
   hero_sub: "An endless music stream that adapts to your likes",
-  chart: "Chart",
+  chart: "Popular now",
   period_week: "Week",
   period_month: "Month",
   period_year: "Year",
@@ -413,6 +492,85 @@ const en: Record<string, string> = {
   wave_reason_genre: "Drawn to genre",
   wave_like_aria: "Like — the wave learns your taste",
   wave_skip_aria: "Skip — the wave takes note",
+
+  // artist page
+  artist_play: "Play",
+  artist_popular: "Popular tracks",
+  artist_releases: "Albums and singles",
+  artist_similar: "Similar artists",
+  artist_listeners: "monthly listeners",
+
+  // search extras
+  search_history: "Recent searches",
+  search_artist: "Artist",
+  search_history_clear: "Clear",
+  search_paste_link: "Paste a link from the clipboard",
+  search_paste_sub: "YouTube, SoundCloud, a playlist or an album",
+  search_unavailable: "Temporarily unavailable: {list}",
+  search_link_parsed: "Track found — playing",
+  search_link_failed: "Could not read the link",
+  search_link_empty: "Clipboard is empty",
+  search_link_playlist: "Playlists are imported on the «Playlists» tab",
+  search_link_unsupported: "This link is not supported yet",
+
+  // full player
+  player_playing: "Playing",
+  player_from_queue: "Playing from queue",
+  act_lyrics: "Lyrics",
+  act_offline: "Offline",
+  act_queue: "Queue",
+  lyrics_empty: "Lyrics not found",
+  lyrics_source: "Lyrics: LRCLIB",
+  offline_saving: "Saving…",
+  offline_saved: "Saved",
+  offline_already: "Already saved",
+  offline_unavailable: "This track cannot be saved offline",
+  offline_removed: "Removed from offline",
+
+  // library
+  tab_library: "Library",
+  tab_playlists: "Playlists",
+  lib_tab_tracks: "Tracks",
+  lib_tab_favorites: "Favorites",
+  lib_tab_offline: "Offline",
+  lib_tab_history: "History",
+  lib_tracks_empty: "Tracks you listen to will show up here",
+  lib_favorites_empty: "Tap the heart next to a track — it will appear here.",
+  lib_offline_empty: "Tap «Save offline» in a track menu — it will appear here.",
+  lib_history_empty: "History is empty — it appears after the first played track.",
+  lib_used: "Used",
+
+  // playlists & import
+  playlists_empty: "No playlists yet.",
+  playlists_create: "Create a playlist",
+  playlists_name: "Playlist name",
+  playlist_delete: "Delete playlist",
+  playlist_delete_confirm: "Delete for good?",
+  playlist_empty_detail: "Add tracks via the «⋯» menu on any track.",
+  playlist_play_all: "Play all",
+  playlist_tracks_n: "{n} tracks",
+  import_title: "Import music",
+  import_tab_link: "By link",
+  import_tab_list: "From a list",
+  import_hint: "A playlist or album link: YouTube, Yandex Music, SoundCloud, Audius",
+  import_placeholder: "https://music.yandex.ru/playlists/…",
+  import_start: "Import",
+  import_stop: "Stop",
+  import_added: "added",
+  import_skipped: "skipped",
+  import_done: "Done",
+  import_failed: "Failed",
+  import_list_hint: "One track per line: “Artist — Title”",
+  import_list_placeholder: "Miyagi — In Love\nColdplay — Yellow",
+  import_unsupported: "This link is not supported yet — try YouTube, SoundCloud or Audius",
+  import_empty_list: "No tracks in the list",
+
+  // ads
+  ad_label: "Ad",
+
+  // home
+  home_by_country: "Country tops",
+  home_country_global: "World",
 };
 
 const az: Record<string, string> = {
@@ -426,7 +584,7 @@ const az: Record<string, string> = {
   hero_kicker: "adaptiv axın",
   hero_title: "Mənim dalğam",
   hero_sub: "Bəyənmələrinizə uyğunlaşan sonsuz musiqi axını",
-  chart: "Çart",
+  chart: "İndi populyar",
   period_week: "Həftə",
   period_month: "Ay",
   period_year: "İl",
@@ -612,6 +770,85 @@ const az: Record<string, string> = {
   wave_reason_genre: "Janra cəlb olunursunuz",
   wave_like_aria: "Bəyən — dalğa zövqünuzu öyrənəcək",
   wave_skip_aria: "Keç — dalğa nəzərə alacaq",
+
+  // artist page
+  artist_play: "Dinlə",
+  artist_popular: "Populyar treklər",
+  artist_releases: "Albomlar və sinqllar",
+  artist_similar: "Oxşar ifaçılar",
+  artist_listeners: "aylıq dinləyici",
+
+  // search extras
+  search_history: "Axtardıqlarınız",
+  search_artist: "İfaçı",
+  search_history_clear: "Təmizlə",
+  search_paste_link: "Buferdən link yapışdır",
+  search_paste_sub: "YouTube, SoundCloud, pleylist və ya albom",
+  search_unavailable: "Müvəqqəti əlçatmazdır: {list}",
+  search_link_parsed: "Trek tapıldı — çalır",
+  search_link_failed: "Linki oxumaq alınmadı",
+  search_link_empty: "Bufer boşdur",
+  search_link_playlist: "Pleylistlər «Pleylistlər» bölməsində idxal olunur",
+  search_link_unsupported: "Bu link hələ dəstəklənmir",
+
+  // full player
+  player_playing: "Çalır",
+  player_from_queue: "Növbədən çalır",
+  act_lyrics: "Mətn",
+  act_offline: "Oflayn",
+  act_queue: "Növbə",
+  lyrics_empty: "Mətn tapılmadı",
+  lyrics_source: "Mətn: LRCLIB",
+  offline_saving: "Yadda saxlanılır…",
+  offline_saved: "Saxlanıldı",
+  offline_already: "Artıq saxlanılıb",
+  offline_unavailable: "Bu treki oflayn saxlamaq olmur",
+  offline_removed: "Oflayndan silindi",
+
+  // library
+  tab_library: "Kitabxana",
+  tab_playlists: "Pleylistlər",
+  lib_tab_tracks: "Treklər",
+  lib_tab_favorites: "Sevimlilər",
+  lib_tab_offline: "Oflayn",
+  lib_tab_history: "Tarixçə",
+  lib_tracks_empty: "Dinlədiyiniz treklər burada görünəcək",
+  lib_favorites_empty: "Trek yanındakı ürəkə basın — burada görünəcək.",
+  lib_offline_empty: "Trek menüsündən «Oflayn saxla» basın — burada görünəcək.",
+  lib_history_empty: "Tarixçə boşdur — ilk trekden sonra görünəcək.",
+  lib_used: "İstifadə",
+
+  // playlists & import
+  playlists_empty: "Hələ pleylist yoxdur.",
+  playlists_create: "Pleylist yarat",
+  playlists_name: "Pleylistin adı",
+  playlist_delete: "Pleylisti sil",
+  playlist_delete_confirm: "Silinsin?",
+  playlist_empty_detail: "Trekleri «⋯」 menyusu ilə əlavə edin.",
+  playlist_play_all: "Hamısını çal",
+  playlist_tracks_n: "{n} trek",
+  import_title: "Musiqi idxalı",
+  import_tab_link: "Linklə",
+  import_tab_list: "Siyahı ilə",
+  import_hint: "Pleylist və ya albom linki: YouTube, Yandex Music, SoundCloud, Audius",
+  import_placeholder: "https://music.yandex.ru/playlists/…",
+  import_start: "İdxal et",
+  import_stop: "Dayandır",
+  import_added: "əlavə olundu",
+  import_skipped: "buraxıldı",
+  import_done: "Hazırdır",
+  import_failed: "Alınmadı",
+  import_list_hint: "Hər sətirdə bir trek: «İfaçı — Ad»",
+  import_list_placeholder: "Miyagi — In Love\nColdplay — Yellow",
+  import_unsupported: "Bu link hələ dəstəklənmir — YouTube, SoundCloud və ya Audius sınayın",
+  import_empty_list: "Siyahıda trek yoxdur",
+
+  // ads
+  ad_label: "Reklam",
+
+  // home
+  home_by_country: "Ölkələr üzrə top",
+  home_country_global: "Dünya",
 };
 
 const DICTS: Record<Lang, Record<string, string>> = { ru, en, az };

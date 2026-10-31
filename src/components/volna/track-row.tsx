@@ -11,6 +11,7 @@ import {
   Pause,
   Play,
   Radio,
+  Trash2,
   Youtube,
 } from "lucide-react";
 import { SOURCE_LABELS, Track, TrackSource } from "@/lib/types";
@@ -28,6 +29,8 @@ interface TrackRowProps {
   queue?: Track[];
   rank?: number;
   highlight?: boolean;
+  /** when set, a remove button is shown (playlist detail view) */
+  onRemove?: () => void;
 }
 
 /** Compact source badge under non-Audius tracks — as in the original bot. */
@@ -38,9 +41,10 @@ const SOURCE_BADGES: Record<Exclude<TrackSource, "audius">, { icon: typeof Archi
   soundcloud: { icon: Cloud, label: SOURCE_LABELS.soundcloud },
   deezer: { icon: Disc3, label: SOURCE_LABELS.deezer },
   youtube: { icon: Youtube, label: SOURCE_LABELS.youtube },
+  itunes: { icon: Disc3, label: SOURCE_LABELS.itunes },
 };
 
-function TrackRowImpl({ track, queue, rank, highlight = false }: TrackRowProps) {
+function TrackRowImpl({ track, queue, rank, highlight = false, onRemove }: TrackRowProps) {
   const current = usePlayer((s) => s.current);
   const isPlaying = usePlayer((s) => s.isPlaying);
   const playTrack = usePlayer((s) => s.playTrack);
@@ -158,6 +162,21 @@ function TrackRowImpl({ track, queue, rank, highlight = false }: TrackRowProps) 
           fill={liked ? "currentColor" : "none"}
         />
       </button>
+
+      {onRemove && (
+        <button
+          type="button"
+          aria-label="Убрать из плейлиста"
+          onClick={(e) => {
+            e.stopPropagation();
+            haptic("light");
+            onRemove();
+          }}
+          className="shrink-0 p-2 text-white/30 transition-colors hover:text-red-400 focus-visible:outline-none"
+        >
+          <Trash2 className="h-[18px] w-[18px]" />
+        </button>
+      )}
 
       <button
         type="button"

@@ -1,27 +1,34 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, Search, SearchX } from "lucide-react";
-import { Track, TrackSource } from "@/lib/types";
+import { ClipboardPaste, Loader2, Search, SearchX } from "lucide-react";
+import { Track, TrackSource, SOURCE_LABELS } from "@/lib/types";
 import { AUDIUS_GENRES, fetchTrending, searchTracks, genreLabel } from "@/lib/audius-client";
 import { archivePopular, searchArchive } from "@/lib/archive-client";
 import { jamendoPopular, probeJamendo, searchJamendo } from "@/lib/jamendo-client";
 import { probeSoundCloud, searchSoundCloud, soundCloudPopular } from "@/lib/soundcloud-client";
-import { deezerChart, probeDeezer, searchDeezer } from "@/lib/deezer-client";
+import { deezerChart, probeDeezer, searchDeezer, searchDeezerArtist } from "@/lib/deezer-client";
 import { probeYoutube, searchYoutube } from "@/lib/youtube-client";
+import { resolveLink } from "@/lib/resolve-link";
 import { TrackRow } from "@/components/volna/track-row";
+import { ArtistSheet, ArtistInfo } from "@/components/volna/artist-sheet";
+import { Artwork } from "@/components/volna/artwork";
 import { Skeleton } from "@/components/ui/skeleton";
 import { haptic } from "@/lib/telegram";
 import { useSettings } from "@/lib/store/settings";
+import { usePlayer } from "@/lib/store/player";
+import { toast } from "sonner";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 const SUGGESTIONS = [...AUDIUS_GENRES.slice(0, 6), "lofi beats", "summer mix"];
+const HISTORY_KEY = "volna-search-history";
 
 /**
- * Sources are invisible until results arrive: the user types one query, and
- * gets a merged list with per-source counters (Все / YouTube (22) / ...),
- * exactly like the original bot.
+ * One query — all connected sources. Per-source counters («Все · 31 /
+ * YouTube · 22 · SoundCloud · 9») like the original, honest «Временно
+ * недоступны: …» line, search history, paste-a-link and the artist card
+ * (photo + monthly listeners) above the results.
  */
 function mergeBatches(batches: Track[][], limit = 60): Track[] {
   const seen = new Set<string>();
@@ -48,11 +55,12 @@ function mergeBatches(batches: Track[][], limit = 60): Track[] {
   return out;
 }
 
-const SOURCE_ORDER: TrackSource[] = ["audius", "soundcloud", "youtube", "deezer", "jamendo", "archive"];
+const SOURCE_ORDER: TrackSource[] = ["youtube", "soundcloud", "audius", "deezer", "jamendo", "archive", "itunes"];
 
 export function SearchTab() {
   const t = useT();
   const hidePreviews = useSettings((s) => s.hidePreviews);
+  const playTrack = usePlayer((s) => s.playTrack);
 
   const [jamendoOn, setJamendoOn] = useState(false);
   const [scOn, setScOn] = useState(false);
@@ -62,9 +70,13 @@ export function SearchTab() {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Track[]>([]);
   const [fallback, setFallback] = useState<Track[]>([]);
+  const [failed, setFailed] = useState<string[]>([]);
   const [filter, setFilter] = useState<TrackSource | "all">("all");
   const [loading, setLoading] = useState(false);
-  const [notFound, setNotFound] = useState(false);
+  const [history, setHistory] = useState<string[]>([]);
+  const [artist, setArtist] = useState<ArtistInfo | null>(null);
+  const [artistOpen, setArtistOpen] = useState(false);
+  const [resolving, setResolving] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -75,10 +87,37 @@ export function SearchTab() {
     probeSoundCloud().then((on) => !cancelled && setScOn(on)).catch(() => undefined);
     probeDeezer().then((on) => !cancelled && setDzOn(on)).catch(() => undefined);
     probeYoutube().then((on) => !cancelled && setYtOn(on)).catch(() => undefined);
+    try {
+      const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? "[]") as string[];
+      if (Array.isArray(saved)) setHistory(saved.slice(0, 8));
+    } catch {
+      // ignore broken history
+    }
     return () => {
       cancelled = true;
     };
   }, []);
+
+  const rememberQuery = (q: string) => {
+    setHistory((prev) => {
+      const next = [q, ...prev.filter((x) => x !== q)].slice(0, 8);
+      try {
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+      } catch {
+        // private mode — history stays in memory only
+      }
+      return next;
+    });
+  };
+
+  const clearHistory = () => {
+    setHistory([]);
+    try {
+      localStorage.removeItem(HISTORY_KEY);
+    } catch {
+      // ignore
+    }
+  };
 
   // debounce raw -> run the unified search inside a timer callback (no sync setState in effects)
   useEffect(() => {
@@ -86,9 +125,10 @@ export function SearchTab() {
       const q = raw.trim();
       setQuery(q);
       setFilter("all");
+      setArtist(null);
       if (!q) {
         setResults([]);
-        setNotFound(false);
+        setFailed([]);
         setLoading(false);
         return;
       }
@@ -98,24 +138,41 @@ export function SearchTab() {
 
       setLoading(true);
       // order matters: full-track sources first, 30-sec previews and niche archives last
-      const requests: Array<Promise<Track[]>> = [
-        searchTracks(q, 30),
-        ...(scOn ? [searchSoundCloud(q, 25)] : []),
-        ...(ytOn ? [searchYoutube(q, 25)] : []),
-        ...(jamendoOn ? [searchJamendo(q, 20)] : []),
-        ...(dzOn ? [searchDeezer(q, 25)] : []),
-        searchArchive(q, 12),
+      const entries: Array<{ id: TrackSource; label: string; run: Promise<Track[]> }> = [
+        { id: "audius", label: SOURCE_LABELS.audius, run: searchTracks(q, 30) },
+        ...(scOn ? [{ id: "soundcloud" as const, label: SOURCE_LABELS.soundcloud, run: searchSoundCloud(q, 25) }] : []),
+        ...(ytOn ? [{ id: "youtube" as const, label: SOURCE_LABELS.youtube, run: searchYoutube(q, 25) }] : []),
+        ...(jamendoOn ? [{ id: "jamendo" as const, label: SOURCE_LABELS.jamendo, run: searchJamendo(q, 20) }] : []),
+        ...(dzOn ? [{ id: "deezer" as const, label: SOURCE_LABELS.deezer, run: searchDeezer(q, 25) }] : []),
+        { id: "archive", label: SOURCE_LABELS.archive, run: searchArchive(q, 12) },
       ];
-      Promise.allSettled(requests)
-        .then((settled) => {
-          if (controller.signal.aborted) return;
-          const batches = settled.map((r) => (r.status === "fulfilled" ? r.value : []));
-          setResults(mergeBatches(batches));
-          setNotFound(false);
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) setLoading(false);
+      Promise.allSettled(entries.map((e) => e.run)).then((settled) => {
+        if (controller.signal.aborted) return;
+        const batches: Track[][] = [];
+        const failedSources: string[] = [];
+        settled.forEach((r, i) => {
+          const entry = entries[i];
+          if (r.status === "fulfilled") {
+            batches.push(r.value);
+          } else {
+            failedSources.push(entry.label);
+          }
         });
+        setResults(mergeBatches(batches));
+        setFailed(failedSources);
+        setLoading(false);
+        if (q.length >= 2) {
+          rememberQuery(q);
+          // artist card above the results (Deezer: photo + monthly listeners)
+          searchDeezerArtist(q)
+            .then((a) => {
+              if (!controller.signal.aborted && a) {
+                setArtist({ id: String(a.id), name: a.name, picture: a.picture_big || a.picture_medium || null, fans: a.nb_fan });
+              }
+            })
+            .catch(() => undefined);
+        }
+      });
     }, 400);
     return () => {
       clearTimeout(t2);
@@ -144,6 +201,40 @@ export function SearchTab() {
       cancelled = true;
     };
   }, [scOn, ytOn, jamendoOn, dzOn]);
+
+  const pasteFromClipboard = async () => {
+    haptic("light");
+    setResolving(true);
+    try {
+      let text = "";
+      try {
+        text = (await navigator.clipboard.readText()).trim();
+      } catch {
+        toast.error(t("search_link_empty"));
+        return;
+      }
+      if (!text) {
+        toast.error(t("search_link_empty"));
+        return;
+      }
+      const res = await resolveLink(text);
+      if (res.kind === "track") {
+        playTrack(res.track, [res.track]);
+        toast.success(t("search_link_parsed"));
+      } else if (res.kind === "tracks") {
+        playTrack(res.tracks[0], res.tracks);
+        toast.success(t("search_link_parsed"));
+      } else if (res.kind === "playlist") {
+        toast.info(t("search_link_playlist"));
+      } else if (res.kind === "unsupported") {
+        toast.info(t("search_link_unsupported"));
+      } else {
+        toast.error(t("search_link_failed"));
+      }
+    } finally {
+      setResolving(false);
+    }
+  };
 
   const { counts, visible } = useMemo(() => {
     const counts: Array<{ id: TrackSource; n: number }> = [];
@@ -191,6 +282,34 @@ export function SearchTab() {
         )}
       </div>
 
+      {/* honest per-source failure line, as in the original */}
+      {query && !loading && failed.length > 0 && (
+        <p className="text-[12px] leading-snug text-white/40">
+          {t("search_unavailable").replace("{list}", failed.join(", "))}
+        </p>
+      )}
+
+      {/* artist card — photo + monthly listeners, as in the original */}
+      {query && !loading && artist && (
+        <button
+          type="button"
+          onClick={() => {
+            haptic("light");
+            setArtistOpen(true);
+          }}
+          className="flex w-full items-center gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-3 text-left transition-colors hover:bg-white/[0.07]"
+        >
+          <Artwork src={artist.picture} alt="" decorative rounded="rounded-full" className="h-14 w-14 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-white/40">{t("search_artist")}</p>
+            <p className="truncate text-[16px] font-semibold text-white">{artist.name}</p>
+            <p className="text-[12px] text-white/45">
+              {fmtFansShort(artist.fans)} {t("artist_listeners")}
+            </p>
+          </div>
+        </button>
+      )}
+
       {/* per-source counters: Все (31) · YouTube (22) · SoundCloud (9) */}
       {query && !loading && counts.length > 1 && (
         <div className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5" role="tablist" aria-label="Фильтр источников">
@@ -208,7 +327,7 @@ export function SearchTab() {
             <SourceChip
               key={c.id}
               active={filter === c.id}
-              label={c.id === "audius" ? "Audius" : c.id === "archive" ? "Архив" : c.id.charAt(0).toUpperCase() + c.id.slice(1)}
+              label={SOURCE_LABELS[c.id]}
               count={c.n}
               onClick={() => {
                 haptic("light");
@@ -221,26 +340,58 @@ export function SearchTab() {
 
       {showSuggestions && (
         <>
-          <section aria-label={t("search_suggestions")}>
-            <h3 className="mb-2.5 text-[13px] font-semibold uppercase tracking-wider text-white/40">
-              {t("search_suggestions")}
-            </h3>
-            <div className="flex flex-wrap gap-2">
-              {SUGGESTIONS.map((s) => (
+          {/* paste-a-link, like the original's dashed button */}
+          <button
+            type="button"
+            onClick={() => void pasteFromClipboard()}
+            disabled={resolving}
+            className={cn(
+              "flex w-full items-center gap-3 rounded-2xl border border-dashed border-white/20 bg-white/[0.02] p-3.5 text-left",
+              "transition-colors hover:border-violet-500/50 hover:bg-white/[0.04] disabled:opacity-50"
+            )}
+          >
+            {resolving ? (
+              <Loader2 className="h-5 w-5 shrink-0 animate-spin text-violet-400" />
+            ) : (
+              <ClipboardPaste className="h-5 w-5 shrink-0 text-white/50" />
+            )}
+            <span className="min-w-0">
+              <span className="block truncate text-[14px] font-medium text-white/85">{t("search_paste_link")}</span>
+              <span className="block truncate text-[12px] text-white/40">{t("search_paste_sub")}</span>
+            </span>
+          </button>
+
+          {history.length > 0 && (
+            <section aria-label={t("search_history")}>
+              <div className="mb-2 flex items-center justify-between">
+                <h3 className="text-[13px] font-semibold uppercase tracking-wider text-white/40">
+                  {t("search_history")}
+                </h3>
                 <button
-                  key={s}
                   type="button"
-                  onClick={() => {
-                    haptic("light");
-                    setRaw(s);
-                  }}
-                  className="rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-[12.5px] text-white/60 transition-colors hover:text-white"
+                  onClick={clearHistory}
+                  className="text-[12px] text-white/40 transition-colors hover:text-white/80"
                 >
-                  {AUDIUS_GENRES.includes(s as (typeof AUDIUS_GENRES)[number]) ? genreLabel(s) : s}
+                  {t("search_history_clear")}
                 </button>
-              ))}
-            </div>
-          </section>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {history.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => {
+                      haptic("light");
+                      setRaw(q);
+                    }}
+                    className="rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-[12.5px] text-white/60 transition-colors hover:text-white"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
 
           <section aria-label={t("search_popular_now")}>
             <h3 className="mb-2 text-[13px] font-semibold uppercase tracking-wider text-white/40">
@@ -286,8 +437,26 @@ export function SearchTab() {
           ))}
         </section>
       )}
+
+      <ArtistSheet
+        artist={artistOpen ? artist : null}
+        onClose={() => setArtistOpen(false)}
+        onOpenArtist={(a) => {
+          setArtist(a);
+          setArtistOpen(true);
+        }}
+      />
     </div>
   );
+}
+
+function fmtFansShort(n: number): string {
+  if (n >= 1_000_000) {
+    const v = n / 1_000_000;
+    return `${v >= 10 ? Math.round(v) : v.toFixed(1).replace(".", ",")} млн`;
+  }
+  if (n >= 1_000) return `${Math.round(n / 1000)} тыс.`;
+  return String(n);
 }
 
 function SourceChip({ label, count, active, onClick }: { label: string; count: number; active: boolean; onClick: () => void }) {

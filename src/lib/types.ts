@@ -1,6 +1,6 @@
 /** Normalized application types shared across the client. */
 
-export type TrackSource = "audius" | "archive" | "radio" | "jamendo" | "soundcloud" | "deezer" | "youtube";
+export type TrackSource = "audius" | "archive" | "radio" | "jamendo" | "soundcloud" | "deezer" | "youtube" | "itunes";
 
 /** Human-readable source labels — shown in the small badge under each track, as in the original. */
 export const SOURCE_LABELS: Record<TrackSource, string> = {
@@ -11,6 +11,7 @@ export const SOURCE_LABELS: Record<TrackSource, string> = {
   soundcloud: "SoundCloud",
   deezer: "Deezer",
   youtube: "YouTube",
+  itunes: "Apple",
 };
 
 export interface Track {
@@ -39,6 +40,8 @@ export interface Track {
   nativeId?: string;
   /** only a short preview is playable (Deezer public API gives 30 seconds) */
   previewOnly?: boolean;
+  /** chart position when the track comes from a numbered feed (Apple RSS) */
+  position?: number;
 }
 
 export interface RawAudiusUser {

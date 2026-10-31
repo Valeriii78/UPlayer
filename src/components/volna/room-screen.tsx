@@ -96,7 +96,7 @@ export function RoomScreen() {
         if (snap) applySnapshot(snap);
       });
     });
-    return () => setRoomControl(null);
+    return () => setRoomControl(null, null);
   }, [code, setRoomControl, applySnapshot]);
 
   // polling loop: heartbeat + snapshot diff every 2 seconds
@@ -130,7 +130,7 @@ export function RoomScreen() {
     if (room && callServer) void sendAction(room.code, { type: "leave" });
     const a = (window as unknown as { __volnaAudio?: HTMLAudioElement }).__volnaAudio;
     if (a) a.pause();
-    setRoomControl(null);
+    setRoomControl(null, null);
     roomRef.current = null;
     setRoom(null);
   };

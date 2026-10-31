@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ytResolveAudio, ytSearch, youtubeEnabled } from "@/lib/youtube";
+import { ytResolveAudio, ytSearch, ytReachable } from "@/lib/youtube";
 
 export const dynamic = "force-dynamic";
 // audio proxying streams for a long time; node runtime keeps the pipe stable
 export const maxDuration = 300;
 
 /**
- * YouTube Music source (Piped-compatible, dormant until YTM_API_BASE is set).
+ * YouTube source: Piped mirrors for search, yt-dlp for audio extraction.
  *
- *   /api/youtube/status           -> { enabled }
+ *   /api/youtube/status           -> { enabled }  (cached reachability probe)
  *   /api/youtube/search?q=...     -> music search
  *   /api/youtube/stream/{videoId} -> audio bytes (proxied: googlevideo URLs
  *                                    are issued for the server's IP)
@@ -23,14 +23,15 @@ export async function GET(
 
   try {
     if (head === "status") {
-      return NextResponse.json({ enabled: youtubeEnabled() }, {
+      const enabled = await ytReachable();
+      return NextResponse.json({ enabled }, {
         headers: { "Cache-Control": "no-store" },
       });
     }
 
     if (head === "search") {
-      if (!youtubeEnabled()) {
-        return NextResponse.json({ error: "YouTube source is disabled (YTM_API_BASE is not set)" }, { status: 503 });
+      if (!(await ytReachable())) {
+        return NextResponse.json({ error: "YouTube search unavailable" }, { status: 503 });
       }
       const q = (sp.get("q") ?? "").trim();
       if (!q) return NextResponse.json({ results: [] });
@@ -41,9 +42,6 @@ export async function GET(
     }
 
     if (head === "stream" && path[1]) {
-      if (!youtubeEnabled()) {
-        return NextResponse.json({ error: "YouTube source is disabled" }, { status: 503 });
-      }
       const audioUrl = await ytResolveAudio(path[1]);
       if (!audioUrl) {
         return NextResponse.json({ error: "No audio stream available" }, { status: 404 });

@@ -200,6 +200,23 @@ export async function scCharts(limit = 20): Promise<RawSCTrack[]> {
   return playable((json.collection ?? []).map((c) => c.track).filter((t): t is RawSCTrack => Boolean(t)));
 }
 
+/** Resolve a soundcloud.com URL (track or playlist) into raw objects. */
+export async function scResolveUrl(url: string): Promise<RawSCTrack[]> {
+  if (!/^https?:\/\/(www\.|m\.)?(soundcloud\.com|snd\.sc)\//i.test(url)) return [];
+  const clientId = await soundcloudClientId();
+  if (!clientId) throw new Error("SoundCloud client id unavailable");
+
+  const data = await apiGet<RawSCTrack | { tracks?: RawSCTrack[] }>("/resolve", {
+    url,
+  });
+  if (!data || typeof data !== "object") return [];
+  if ("tracks" in data && Array.isArray(data.tracks)) {
+    return playable(data.tracks ?? []);
+  }
+  if ("id" in data && "title" in data) return playable([data as RawSCTrack]);
+  return [];
+}
+
 // ---------------------------------------------------------------------------
 // Playback resolution
 // ---------------------------------------------------------------------------

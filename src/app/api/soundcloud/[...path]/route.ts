@@ -3,6 +3,7 @@ import {
   scCharts,
   scRelatedTracks,
   scResolveStream,
+  scResolveUrl,
   scSearchTracks,
   scSearchUsers,
   scUserTracks,
@@ -77,6 +78,13 @@ export async function GET(
     if (head === "related") {
       const id = (sp.get("id") ?? "").trim();
       const results = await scRelatedTracks(id, Number(sp.get("limit") ?? 25));
+      return NextResponse.json({ results }, { headers: cacheHeader });
+    }
+
+    if (head === "resolve") {
+      const url = (sp.get("url") ?? "").trim();
+      if (!url) return NextResponse.json({ results: [] });
+      const results = await scResolveUrl(url);
       return NextResponse.json({ results }, { headers: cacheHeader });
     }
 
