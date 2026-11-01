@@ -1,0 +1,618 @@
+TOTAL KEYS: 531
+
+### ach (31 keys)
+ach.artists_25.desc = Послушайте 25 разных исполнителей
+ach.artists_25.title = Широкие вкусы
+ach.collab.desc = Соберите плейлист с другом
+ach.collab.title = Вместе веселее
+ach.favorites_10.desc = Отметьте сердцем 10 треков
+ach.favorites_10.title = Любимое
+ach.first_play.desc = Включите любой трек
+ach.first_play.title = Первый трек
+ach.hours_10.desc = Наслушайте 10 часов
+ach.hours_10.title = 10 часов музыки
+ach.hours_100.desc = Наслушайте 100 часов
+ach.hours_100.title = 100 часов
+ach.invite.desc = Пригласите друга в Volna
+ach.invite.title = Привёл друга
+ach.new = Новое достижение
+ach.playlist_first.desc = Создайте плейлист
+ach.playlist_first.title = Свой плейлист
+ach.plays_100.desc = 100 прослушиваний
+ach.plays_100.title = Сотня
+ach.plays_1000.desc = 1000 прослушиваний
+ach.plays_1000.title = Меломан
+ach.recap_shared.desc = Отправьте итоги месяца в сторис или друзьям
+ach.recap_shared.title = Поделился итогами
+ach.room.desc = Послушайте музыку в комнате с другом
+ach.room.title = Слушали вместе
+ach.streak_3.desc = Слушайте музыку 3 дня подряд
+ach.streak_3.title = Три дня подряд
+ach.streak_30.desc = 30 дней подряд
+ach.streak_30.title = Месяц в ритме
+ach.streak_7.desc = 7 дней подряд
+ach.streak_7.title = Неделя без пропусков
+
+### ad (1 keys)
+ad.label = Реклама
+
+### add (27 keys)
+add.andMore =  \xb7 и ещё {n} в этой ссылке
+add.check = Проверить ссылку
+add.err.auth.body = Откройте приложение по ссылке из бота, чтобы добавлять треки.
+add.err.auth.title = Нужен вход
+add.err.geo.body = Владелец ограничил воспроизведение этого трека по региону сервера.
+add.err.geo.title = Трек недоступен в вашем регионе
+add.err.invalid.body = Не получилось разобрать ссылку. Подойдут ссылки на трек или плейлист с любого сайта — YouTube, ВКонтакте, SoundCloud и тысячи других. Скопируйте адрес целиком.
+add.err.invalid.title = Невалидная ссылка
+add.err.network.body = Не удалось достучаться до сервиса. Проверьте соединение и попробуйте ещё раз.
+add.err.network.title = Нет связи с источником
+add.err.not_found.body = По этой ссылке нет аудиозаписей. Проверьте, что делитесь треком или постом с музыкой.
+add.err.not_found.title = Аудио не найдено
+add.err.private.body = Источник отдаёт аудио только по подписке или автору. Попросите поделиться публичной ссылкой или файлом.
+add.err.private.title = Трек приватный
+add.err.service.body = Не получилось обратиться к источнику. Попробуйте позже.
+add.err.service.title = Сервис недоступен
+add.err.unavailable.body = Источник не ответил. Проверьте, что трек доступен в браузере, и попробуйте ещё раз.
+add.err.unavailable.title = Трек недоступен
+add.err.yandex_closed.body = Яндекс Музыка отдаёт только публичные плейлисты. Откройте плейлист в Яндекс Музыке, сделайте его публичным и вставьте ссылку ещё раз.
+add.err.yandex_closed.title = Плейлист закрыт
+add.found = Трек найден
+add.lead = Вставьте ссылку на трек с любого сайта — YouTube, ВКонтакте, SoundCloud и тысячи других. Мы найдём аудио, добавим его в вашу библиотеку и подготовим копию для фонового воспроизведения.
+add.listen = Прослушать
+add.parsing = Разбираем ссылку…
+add.paste = Вставьте ссылку
+add.title = Добавить по ссылке
+add.tryAnother = Попробовать другую ссылку
+
+### album (1 keys)
+album.play = Слушать альбом
+
+### artist (4 keys)
+artist.play = Слушать
+artist.popular = Популярные треки
+artist.releases = Альбомы и синглы
+artist.similar = Похожие исполнители
+
+### auth (11 keys)
+auth.blocked.body = Этот аккаунт заблокирован.
+auth.blocked.title = Доступ закрыт
+auth.checking = Входим…
+auth.device.button = Войти через Telegram
+auth.device.error = Вход сейчас недоступен. Попробуйте через минуту.
+auth.device.waiting = Ждём подтверждения в боте…
+auth.failed.body = Telegram не подтвердил вход. Закройте приложение и откройте его из бота заново.
+auth.failed.title = Не удалось войти
+auth.needBot.body = Откроется бот Volna — подтвердите вход и вернитесь сюда.
+auth.needBot.title = Войдите через Telegram
+auth.retry = Повторить
+
+### bytes (4 keys)
+bytes.b = Б
+bytes.gb = ГБ
+bytes.kb = КБ
+bytes.mb = МБ
+
+### common (22 keys)
+common.back = Назад
+common.close = Закрыть
+common.copyLink = Скопировать ссылку
+common.favorites = Избранное
+common.insert = Вставить
+common.linkCopied = Ссылка скопирована
+common.loadFailed = Не удалось загрузить данные
+common.loading = Загружаем…
+common.more = Ещё
+common.next = Следующий трек
+common.noConnection = Нет связи с сервером
+common.pause = Пауза
+common.play = Играть
+common.playAll = Слушать всё \xb7 {n} {word}
+common.prev = Предыдущий трек
+common.profile = Профиль
+common.retry = Повторить
+common.share = Поделиться
+common.somethingWrong = Что-то пошло не так
+common.today = Сегодня
+common.track = Трек
+common.yesterday = Вчера
+
+### err (38 keys)
+err.code.age_restricted = Видео 18+: YouTube отдаёт его только вошедшему аккаунту
+err.code.blocked = Аккаунт заблокирован
+err.code.empty_list = В списке не нашлось ни одного трека
+err.code.geo_blocked = Недоступно в вашем регионе
+err.code.host_only = Это может только создатель комнаты
+err.code.import_active = Уже идёт импорт — дождитесь его окончания
+err.code.invalid_image = Не удалось прочитать картинку
+err.code.invalid_invite = Приглашение недействительно
+err.code.invalid_name = Имя слишком длинное
+err.code.invalid_url = Эта ссылка не поддерживается
+err.code.limit_reached = Достигнут лимит
+err.code.login_required = Источник требует входа
+err.code.lyrics_unavailable = Тексты сейчас недоступны
+err.code.not_found = Не найдено
+err.code.not_in_room = Вы не в этой комнате
+err.code.not_sendable = Этот трек нельзя отправить файлом
+err.code.owner_only = Это может только владелец плейлиста
+err.code.playlist_full = Плейлист заполнен
+err.code.private = Трек приватный
+err.code.queue_full = Очередь заполнена
+err.code.queue_unavailable = Сервис подготовки треков недоступен
+err.code.rate_limited = Слишком много запросов, подождите немного
+err.code.room_closed = Комната закрыта
+err.code.room_full = В комнате нет мест
+err.code.too_large = Файл слишком большой
+err.code.too_long = Трек длиннее 12 минут — такие длинные записи не загружаем
+err.code.unavailable = Источник временно недоступен
+err.code.unsupported_type = Этот формат не поддерживается
+err.code.unsupported_url = Эта ссылка не поддерживается
+err.code.use_import = Это плейлист или альбом Яндекс Музыки — импортируем его целиком
+err.reason.auth = Нужно войти через Telegram-бота
+err.reason.geo = Недоступно в вашем регионе
+err.reason.invalid = Некорректный запрос
+err.reason.network = Нет связи с сервером
+err.reason.not_found = Не найдено
+err.reason.private = Трек приватный
+err.reason.service = Не удалось выполнить действие
+err.reason.unavailable = Источник временно недоступен
+
+### fav (3 keys)
+fav.emptyBody = Нажмите на сердечко у трека в плеере или в его меню — он появится здесь.
+fav.emptyTitle = Здесь пока пусто
+fav.loading = Загружаем избранное…
+
+### feedback (7 keys)
+feedback.idea = Идея
+feedback.issue = Проблема
+feedback.other = Другое
+feedback.placeholder = Что случилось или что улучшить?
+feedback.send = Отправить
+feedback.thanks = Спасибо, сообщение отправлено
+feedback.title = Обратная связь
+
+### home (4 keys)
+home.day = Добрый день
+home.evening = Добрый вечер
+home.morning = Доброе утро
+home.night = Доброй ночи
+
+### import (22 keys)
+import.added = добавлено
+import.defaultName = Импорт {date}
+import.done = Готово
+import.failed = Не удалось
+import.file = Загрузить CSV
+import.fileTooBig = Файл слишком большой
+import.hint = Ссылка на плейлист или альбом: YouTube, Яндекс Музыка, SoundCloud, Audius — треки добавятся в новый плейлист
+import.listHint = По треку на строку: \xabИсполнитель — Название\xbb. Или загрузите CSV: из Spotify — через Exportify, из других сервисов — через TuneMyMusic или Soundiiz. Яндекс Музыку можно просто ссылкой.
+import.listPlaceholder = Miyagi — In Love
+Coldplay — Yellow
+import.name = Название плейлиста
+import.notFound = не найдено
+import.of = из
+import.open = Открыть плейлист
+import.placeholder = https://music.yandex.ru/playlists/…
+import.progress = Импорт
+import.skipped = пропущено
+import.start = Импортировать
+import.stop = Остановить
+import.stopped = Остановлено
+import.tabLink = По ссылке
+import.tabList = Списком
+import.title = Импорт музыки
+
+### install (34 keys)
+install.already = {name} уже на экране телефона.
+install.do = Установить {name}
+install.doneBody = Иконка {name} появилась на экране телефона. Откройте приложение с неё и, если попросит, нажмите \xabВойти через Telegram\xbb.
+install.doneTitle = Готово!
+install.from.android = Установка — из Chrome
+install.from.ios = Установка — из Safari
+install.from.other = Установка — из браузера
+install.ios1a = Нажмите
+install.ios1b = \xabПоделиться\xbb в панели Safari
+install.ios2a = Выберите
+install.ios2b = \xabНа экран „Домой“\xbb — если не видно, пролистайте список
+install.ios3 = Нажмите \xabДобавить\xbb
+install.justOpen = Пока просто открыть {name} →
+install.lead = Отдельное приложение: музыка играет в фоне и при заблокированном экране, управление — с экрана блокировки.
+install.menu = Откройте меню браузера
+install.menuAndroid =  (три точки справа вверху)
+install.noItemAndroid = Вы во встроенном браузере Telegram — из него установить нельзя. Нажмите ⋮ и выберите \xabОткрыть в Chrome\xbb. Или скопируйте ссылку и вставьте её в Chrome.
+install.noItemOther = Установка работает в Chrome и Edge. Скопируйте ссылку и откройте её в одном из них.
+install.noItemTitle = Нет такого пункта?
+install.noShareBody = Вы во встроенном браузере Telegram — из него установить нельзя. Нажмите значок Safari или ⋯ и выберите \xabОткрыть в Safari\xbb. Или скопируйте ссылку и вставьте её в Safari.
+install.noShareTitle = Нет кнопки \xabПоделиться\xbb?
+install.open = Открыть {name}
+install.openIn.android = Открыть в Chrome
+install.openIn.ios = Открыть в Safari
+install.openIn.other = Открыть в браузере
+install.reopenedIos = Нажмите значок компаса или ⋯ внизу и выберите \xabОткрыть в Safari\xbb. Или скопируйте ссылку и вставьте её в Safari.
+install.reopenedOther = Нажмите ⋮ и выберите \xabОткрыть в Chrome\xbb. Или скопируйте ссылку и вставьте её в браузер.
+install.reopenedTitle = Открылось снова внутри Telegram?
+install.step2 = Выберите \xabУстановить приложение\xbb или \xabДобавить на главный экран\xbb
+install.step3 = Подтвердите установку
+install.tgBody.android = Telegram не умеет ставить приложения на экран. Откроем {name} в Chrome — там останется пара нажатий.
+install.tgBody.ios = Telegram не умеет ставить приложения на экран. Откроем {name} в Safari — там останется пара нажатий.
+install.tgBody.other = Telegram не умеет ставить приложения на экран. Откроем {name} в обычном браузере — там останется пара нажатий.
+install.title = Volna на экране телефона
+
+### invite (3 keys)
+invite.copyFailed = Не удалось скопировать — выделите ссылку вручную
+invite.forBrowser = Для браузера:
+invite.send = Отправить в Telegram
+
+### job (11 keys)
+job.cancel = Отменить
+job.cancelled = Отменено
+job.done = Готово
+job.empty = Здесь появятся треки, которые готовятся к воспроизведению.
+job.failed = Ошибка
+job.loadFailed = Не удалось загрузить задачи
+job.loading = Загружаем задачи…
+job.queued = В очереди
+job.retry = Повторить
+job.running = Загружается
+job.uploading = Сохраняется
+
+### lib (15 keys)
+lib.count = {n} {word}
+lib.empty = В библиотеке пока пусто. Найдите трек в поиске или вставьте ссылку там же.
+lib.favorites = Избранное
+lib.history = История
+lib.historyEmpty = История пуста — она появится после первого прослушанного трека.
+lib.historyLoading = Загружаем историю…
+lib.jobs = Загрузки
+lib.loading = Загружаем библиотеку…
+lib.offline = Офлайн
+lib.shuffle = Перемешать
+lib.sort.artist = по исполнителю
+lib.sort.az = по названию
+lib.sort.new = сначала новые
+lib.title = Библиотека
+lib.tracks = Треки
+
+### lyrics (2 keys)
+lyrics.instrumental = Инструментальная композиция
+lyrics.source = Текст: LRCLIB
+
+### menu (16 keys)
+menu.addToLibrary = Добавить в библиотеку
+menu.addedTo = Добавлено в
+menu.addedToLibrary = Добавлено в библиотеку
+menu.alreadyIn = Уже в
+menu.current = выбрана
+menu.failed = Не удалось выполнить
+menu.like = В любимое
+menu.newPlaylist = Новый плейлист
+menu.openSource = Открыть у источника
+menu.removeFromLibrary = Убрать из библиотеки
+menu.removeFromPlaylist = Убрать из плейлиста
+menu.removedFromLibrary = Убрано из библиотеки
+menu.share = Поделиться
+menu.toPlaylist = В плейлист
+menu.unlike = Убрать из любимого
+menu.versions = Другие версии
+
+### month (12 keys)
+month.1 = Январь
+month.10 = Октябрь
+month.11 = Ноябрь
+month.12 = Декабрь
+month.2 = Февраль
+month.3 = Март
+month.4 = Апрель
+month.5 = Май
+month.6 = Июнь
+month.7 = Июль
+month.8 = Август
+month.9 = Сентябрь
+
+### music (6 keys)
+music.continue = Продолжить слушать
+music.history = Вся история
+music.library = Библиотека
+music.popular = Популярное сейчас
+music.recent = Недавнее
+music.recentEmpty = Здесь появятся треки, которые вы послушаете.
+
+### offline (23 keys)
+offline.bannerHas = Нет сети — показаны загруженные треки
+offline.bannerNone = Нет сети — сохранённых треков пока нет
+offline.clear = Очистить офлайн-кеш
+offline.empty = Пока ничего не сохранено
+offline.emptyHint = Нажмите \xabСохранить офлайн\xbb на треке — и он появится здесь для прослушивания без сети.
+offline.err.clear = Не удалось очистить кеш
+offline.err.delete = Не удалось удалить трек
+offline.err.noSpace = На устройстве закончилось место
+offline.err.notReady = Трек ещё не готов — попробуйте через несколько секунд
+offline.err.read = Не удалось прочитать офлайн-хранилище
+offline.err.save = Не удалось сохранить трек
+offline.install = Установить приложение
+offline.nothing = Ничего не сохранено
+offline.of =  из {size}
+offline.pageBody = Сохранённые офлайн треки доступны в библиотеке. Остальное появится, когда соединение вернётся.
+offline.pageCta = Мои сохранённые треки
+offline.pageTitle = Нет сети
+offline.protected = Защищено от автоочистки
+offline.saved = Сохранённые треки
+offline.tgBody = Внутри Telegram мини-приложение без сети не откроется. Установите Volna на экран телефона: сохранённые там треки играют в самолёте и в метро.
+offline.tgTitle = Без интернета — в приложении на экране телефона
+offline.used = Занято на устройстве
+offline.works = Играет без интернета
+
+### paste (1 keys)
+paste.label = Ссылка на трек или плейлист
+
+### player (31 keys)
+player.closeEmbed = Закрыть плеер
+player.collapse = Свернуть плеер
+player.embed = встроенный плеер
+player.err.cancelled = Загрузка отменена
+player.err.format = Этот формат не поддерживается браузером
+player.err.prepare = Не удалось подготовить трек
+player.err.start = Не удалось начать воспроизведение
+player.err.tooLong = Трек готовится слишком долго, попробуйте позже
+player.err.unavailable = Трек недоступен
+player.fromQueue = Играет из очереди
+player.license = Лицензия
+player.loading = Загружается…
+player.lyrics = Текст песни
+player.lyricsShort = Текст
+player.offline = Офлайн
+player.open = Открыть плеер: {title} — {artist}
+player.openSource = Открыть у источника
+player.playing = Играет
+player.preparing = Готовится…
+player.queue = Очередь
+player.removeOffline = Удалить из офлайна
+player.repeat.all = Повтор очереди
+player.repeat.off = Повтор выключен
+player.repeat.one = Повтор трека
+player.saveOffline = Сохранить офлайн
+player.saved = Сохранено
+player.saving = Сохраняем…
+player.seek = Перемотка
+player.showCover = Показать обложку
+player.shuffle = Перемешать
+player.toArtist = К исполнителю
+
+### playlist (18 keys)
+playlist.addedBy = добавил(а) {name}
+playlist.collabCta = Собирайте этот плейлист вместе с друзьями
+playlist.collabOwner = Совместный \xb7 владелец {name}
+playlist.collabShareText = Собираем плейлист \xab{name}\xbb вместе в Volna — присоединяйся
+playlist.collabSubtitle = Кто откроет ссылку, сможет добавлять, убирать и переставлять треки. Название и обложку меняете только вы.
+playlist.collabTitle = Совместный плейлист
+playlist.collabWaiting = Совместный \xb7 ждём участников
+playlist.collabWith = Совместный \xb7 вы и ещё {n}
+playlist.invite = Пригласить
+playlist.joinFailed = Не удалось вступить в плейлист
+playlist.joining = Открываем совместный плейлист…
+playlist.kick = Убрать
+playlist.leave = Выйти
+playlist.leaveConfirm = Точно выйти?
+playlist.link = Ссылка
+playlist.linkOff = Выключить ссылку
+playlist.members = Участники
+playlist.newLink = Новая ссылка
+
+### playlists (23 keys)
+playlists.addCover = Обложка
+playlists.back = Назад
+playlists.changeCover = Сменить обложку
+playlists.collabMark =  \xb7 совместный
+playlists.confirmDelete = Точно удалить?
+playlists.create = Создать плейлист
+playlists.createDo = Создать
+playlists.delete = Удалить
+playlists.empty = Плейлистов пока нет.
+playlists.emptyDetail = В плейлисте пока нет треков. Добавьте их через меню \xab⋯\xbb у трека.
+playlists.listen = Слушать
+playlists.makePrivate = Сделать приватным
+playlists.makePublic = Сделать публичным
+playlists.moveDown = Ниже
+playlists.moveUp = Выше
+playlists.playAll = Играть всё
+playlists.private = Приватный
+playlists.public = Публичный
+playlists.removeCover = Убрать обложку
+playlists.rename = Переименовать
+playlists.reorder = Порядок
+playlists.reorderDone = Готово
+playlists.title = Плейлисты
+
+### plural (7 keys)
+plural.artists = исполнитель|исполнителя|исполнителей
+plural.days = день|дня|дней
+plural.hours = час|часа|часов
+plural.minutes = минута|минуты|минут
+plural.plays = прослушивание|прослушивания|прослушиваний
+plural.tracks = трек|трека|треков
+plural.uniqueTracks = разный трек|разных трека|разных треков
+
+### profile (14 keys)
+profile.achievements = Достижения
+profile.editName = Изменить имя
+profile.nameCancel = Отмена
+profile.nameHint = Это имя видят друзья в общих плейлистах и комнатах
+profile.namePlaceholder = Как вас называть
+profile.nameReset = Взять имя из Telegram
+profile.nameSave = Сохранить
+profile.recap = Итоги: {month}
+profile.recapHint = Сколько слушали, любимые треки — и картинка для сторис
+profile.record =  Рекорд: {n}.
+profile.streakContinue = Послушайте сегодня хотя бы минуту — и серия продолжится.
+profile.streakStart = Слушайте музыку каждый день — начнётся серия.
+profile.streakToday = Сегодня уже засчитано. Возвращайтесь завтра!
+profile.unlocked = {n} из {total}
+
+### provider (3 keys)
+provider.OWN = Каталог
+provider.VK = ВКонтакте
+provider.YTDLP = Веб
+
+### public (3 keys)
+public.listen = Слушать в Volna
+public.openBot = Открыть @{bot} в Telegram
+public.pending = Трек ещё готовится — откройте приложение, воспроизведение начнётся автоматически.
+
+### queue (9 keys)
+queue.down = Ниже в очереди
+queue.empty = Очередь пуста
+queue.emptyHint = Включите любой трек — он и всё, что идёт следом, появятся здесь.
+queue.last = Дальше ничего нет — это последний трек в очереди.
+queue.now = Сейчас играет
+queue.remove = Убрать из очереди
+queue.shuffle = ⤨ Перемешать
+queue.up = Выше в очереди
+queue.upNext = Далее \xb7 {n}
+
+### recap (17 keys)
+recap.counting = Считаем…
+recap.favArtists = Любимые исполнители
+recap.imagePending = Картинка ещё готовится — нажмите через секунду
+recap.imageSaved = Картинка сохранена — отправьте её друзьям или в сторис
+recap.imgListen = Слушайте в @{bot}
+recap.imgStats = {plays} {playsWord} \xb7 {days} {daysWord} с музыкой
+recap.imgYour = Ваш {month}
+recap.imgYourNamed = {name}, ваш {month}
+recap.loadFailed = Не удалось загрузить итоги
+recap.nothing = В этом месяце вы ещё ничего не слушали. Включите что-нибудь — и итоги начнут собираться.
+recap.ofMusic = {word} музыки
+recap.share = Поделиться итогами
+recap.shareText = Мой {month} в Volna: {minutes} {minutesWord} музыки 🎧 @{bot}
+recap.stats = {plays} {playsWord} \xb7 {unique} {uniqueWord} \xb7 {days} {daysWord} с музыкой
+recap.title = Итоги месяца
+recap.topArtist = Исполнитель месяца
+recap.topTracks = Треки месяца
+
+### room (16 keys)
+room.addTrack = + Добавить трек
+room.close = Закрыть для всех
+room.closeFailed = Не удалось закрыть комнату
+room.connecting = Подключаемся к комнате…
+room.emptyHint = Найдите трек и нажмите на него — он заиграет у всех в комнате.
+room.emptyQueue = Очередь пока пустая
+room.enableSound = 🔊 Включить звук у себя
+room.hint = Управлять может любой в комнате. Треки, которые вы нажимаете в поиске и библиотеке, заиграют у всех.
+room.invite = Позвать
+room.leave = Выйти из комнаты
+room.next = Дальше
+room.playingAll = Играет у всех
+room.shareSubtitle = По ссылке друг попадёт в эту комнату: у вас будет играть одно и то же в одну секунду. Отправьте её в личку или в группу.
+room.shareText = Залетай слушать музыку вместе в Volna 🎧
+room.shareTitle = Позвать слушать вместе
+room.title = Слушаем вместе
+
+### search (25 keys)
+search.all = Все \xb7 {n}
+search.artist = Исполнитель
+search.clear = Очистить
+search.emptyBody = По запросу \xab{q}\xbb ничего не нашлось в доступных источниках. Попробуйте изменить формулировку.
+search.emptyTitle = Ничего не найдено
+search.everywhere = Ищем во всех подключённых источниках
+search.failed = Поиск не удался
+search.genre.az = Азербайджанская музыка
+search.genre.chill = Чилл
+search.genre.electronic = Электроника
+search.genre.hits = Хиты 2026
+search.genre.indie = Инди
+search.genre.pop = Поп
+search.genre.rap = Рэп
+search.genre.rock = Рок
+search.history = Вы искали
+search.historyClear = Очистить
+search.more = Показать ещё
+search.needLogin = Нужен вход
+search.pasteSub = YouTube, SoundCloud, плейлист или альбом
+search.pasteTitle = Вставить ссылку из буфера
+search.placeholder = Треки, исполнители или ссылка
+search.quick = Быстрые запросы
+search.results = Результаты \xb7 {n}
+search.unavailable = Временно недоступны: {list}
+
+### settings (22 keys)
+settings.account = Аккаунт
+settings.addHome = Добавить на главный экран
+settings.admin = Админ-панель
+settings.appearance = Оформление
+settings.autoplay = Автовоспроизведение
+settings.autoplay.hint = Следующий трек включается сам
+settings.channel = Канал обновлений
+settings.hideExplicit = Скрывать explicit
+settings.hideExplicit.hint = Треки с пометкой 18+ не показываются в списках
+settings.language = Язык
+settings.links = Ссылки
+settings.playback = Воспроизведение
+settings.quality = Качество
+settings.quality.hint = Пока все треки хранятся в 192 кбит/с — выбор заработает, когда появятся разные битрейты
+settings.saveFailed = Не удалось сохранить настройку
+settings.support = Поддержка
+settings.theme = Тема
+settings.theme.dark = Тёмная
+settings.theme.light = Светлая
+settings.theme.telegram = Как в Telegram
+settings.title = Настройки
+settings.version = Версия
+
+### share (14 keys)
+share.audioFailed = Не удалось отправить аудио
+share.audioNotAllowed = У этого источника файл отправить нельзя — поделитесь ссылкой.
+share.audioSubtitle = Бот пришлёт playable-аудио в Telegram с подписью @{bot}.
+share.audioTitle = Отправить как аудио
+share.botPreparing = Трек готовится — бот пришлёт его в Telegram
+share.botSent = Бот отправил трек в Telegram
+share.copyManually = Скопируйте ссылку вручную
+share.how = Как поделиться?
+share.linkFailed = Не удалось создать ссылку
+share.linkSubtitle = Ссылка через @{bot}: трек откроется прямо в Telegram.
+share.linkTitle = Поделиться ссылкой
+share.message = 🎧 {title} — {artist}
+Слушать в Volna: {url}
+share.preparing = Готовим…
+share.previewNote = Так это увидит получатель в Telegram
+
+### shortcuts (9 keys)
+shortcuts.achievements = достижения и итоги
+shortcuts.creating = Создаём…
+shortcuts.inRoom = Вы в комнате
+shortcuts.listenToday = послушайте сегодня
+shortcuts.listening = слушают: {n}
+shortcuts.oneTrack = один трек на всех
+shortcuts.roomFailed = Не удалось создать комнату
+shortcuts.streak = Серия
+shortcuts.together = Слушать вместе
+
+### streak (1 keys)
+streak.days = {n} {word} подряд
+
+### tab (6 keys)
+tab.home = Главная
+tab.library = Библиотека
+tab.music = Моя музыка
+tab.playlists = Плейлисты
+tab.search = Поиск
+tab.settings = Настройки
+
+### track (2 keys)
+track.actions = Действия с треком
+track.offline = Доступно офлайн
+
+### update (2 keys)
+update.available = Вышла новая версия Volna
+update.reload = Обновить
+
+### wave (11 keys)
+wave.byTrack = Волна по треку
+wave.empty = Похожих треков не нашлось
+wave.forYou = Для вас
+wave.mode.fresh = Новое
+wave.mode.liked = Любимое
+wave.mode.normal = Как обычно
+wave.playing = Играет — нажмите, чтобы поставить на паузу
+wave.playingLabel = Моя волна \xb7 играет
+wave.starting = Собираем волну…
+wave.subtitle = Бесконечный поток под ваш вкус
+wave.title = Моя волна
