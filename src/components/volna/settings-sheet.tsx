@@ -29,7 +29,13 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
 
   const langs: Array<{ id: Lang; label: string }> = [
     { id: "ru", label: "RU" },
+    { id: "uk", label: "UA" },
     { id: "en", label: "EN" },
+    { id: "de", label: "DE" },
+    { id: "fr", label: "FR" },
+    { id: "es", label: "ES" },
+    { id: "it", label: "IT" },
+    { id: "tr", label: "TR" },
     { id: "az", label: "AZ" },
   ];
 

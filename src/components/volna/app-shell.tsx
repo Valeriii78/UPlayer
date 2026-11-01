@@ -16,7 +16,7 @@ import { FullPlayer } from "@/components/volna/full-player";
 import { RoomScreen } from "@/components/volna/room-screen";
 import { usePlayer } from "@/lib/store/player";
 import { useLibrary } from "@/lib/store/library";
-import { useSettings } from "@/lib/store/settings";
+import { normalizeLang, useSettings } from "@/lib/store/settings";
 import { getTgUser, initTelegram } from "@/lib/telegram";
 import { registerServiceWorker } from "@/lib/pwa";
 import { useMounted } from "@/lib/use-mounted";
@@ -46,15 +46,15 @@ export function AppShell() {
   useEffect(() => {
     initTelegram();
     registerServiceWorker();
-    // language follows the Telegram client (ru/en/az); in a plain browser we
-    // fall back to navigator.language, otherwise ru like the original bot
+    // language follows the Telegram client; in a plain browser we fall back
+    // to navigator.language. Raw codes are normalized ("uk-UA" → "uk",
+    // unknown → ru for CIS languages, en elsewhere).
     const tgUser = getTgUser();
     const raw =
       tgUser?.langCode ??
       (typeof navigator !== "undefined" ? navigator.language : "ru") ??
       "ru";
-    const code = (raw ?? "ru").slice(0, 2).toLowerCase();
-    setDetectedLang(code === "en" ? "en" : code === "az" ? "az" : "ru");
+    setDetectedLang(normalizeLang(raw));
   }, [setDetectedLang]);
 
   useEffect(() => {

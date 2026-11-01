@@ -2,8 +2,9 @@
 
 import { useMemo } from "react";
 import { resolveLang, useSettings, Lang } from "@/lib/store/settings";
+import { uk, de, fr, es, it, tr } from "@/lib/i18n-langs";
 
-/** UI translations. Russian is the base language; fallback chain: lang -> ru -> key. */
+/** UI translations. Russian is the base language; fallback chain: lang -> en -> ru -> key. */
 
 const ru: Record<string, string> = {
   // header / tabs
@@ -881,10 +882,10 @@ const az: Record<string, string> = {
   lang_auto_telegram: "Avtomatik · Telegram",
 };
 
-const DICTS: Record<Lang, Record<string, string>> = { ru, en, az };
+const DICTS: Record<Lang, Record<string, string>> = { ru, en, az, uk, de, fr, es, it, tr };
 
 export function translate(lang: Lang, key: string): string {
-  return DICTS[lang]?.[key] ?? ru[key] ?? key;
+  return DICTS[lang]?.[key] ?? en[key] ?? ru[key] ?? key;
 }
 
 /** Hook: returns a stable t() bound to the effective language. */
