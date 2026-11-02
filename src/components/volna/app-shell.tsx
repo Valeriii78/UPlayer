@@ -20,6 +20,7 @@ import { useLibrary } from "@/lib/store/library";
 import { normalizeLang, useSettings } from "@/lib/store/settings";
 import { getTgUser, initTelegram } from "@/lib/telegram";
 import { registerServiceWorker } from "@/lib/pwa";
+import { startBuildCheck } from "@/lib/build-check";
 import { useMounted } from "@/lib/use-mounted";
 import { useT } from "@/lib/i18n";
 
@@ -47,6 +48,8 @@ export function AppShell() {
   useEffect(() => {
     initTelegram();
     registerServiceWorker();
+    // long-lived mini-app webviews must notice a redeploy (stale-build fix)
+    startBuildCheck();
     // language follows the Telegram client; in a plain browser we fall back
     // to navigator.language. Raw codes are normalized ("uk-UA" → "uk",
     // unknown → ru for CIS languages, en elsewhere).
