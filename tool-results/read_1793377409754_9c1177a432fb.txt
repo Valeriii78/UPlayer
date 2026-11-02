@@ -1,0 +1,644 @@
+     1→"use client";
+     2→
+     3→import { useState } from "react";
+     4→import { AnimatePresence, motion, Reorder, useDragControls } from "framer-motion";
+     5→import {
+     6→  ChevronDown,
+     7→  ChevronLeft,
+     8→  GripVertical,
+     9→  Heart,
+    10→  ListMusic,
+    11→  Loader2,
+    12→  Pause,
+    13→  Play,
+    14→  Repeat,
+    15→  Share2,
+    16→  Shuffle,
+    17→  SkipBack,
+    18→  SkipForward,
+    19→  Sparkles,
+    20→  Timer as TimerIcon,
+    21→  User,
+    22→  Users,
+    23→  Volume2,
+    24→  X,
+    25→} from "lucide-react";
+    26→import { toast } from "sonner";
+    27→import { Track } from "@/lib/types";
+    28→import { usePlayer } from "@/lib/store/player";
+    29→import { useLibrary } from "@/lib/store/library";
+    30→import { startArtistRadio, startSimilarMix } from "@/lib/mix";
+    31→import { formatDuration } from "@/lib/format";
+    32→import { genreLabel } from "@/lib/audius-client";
+    33→import { Artwork } from "@/components/volna/artwork";
+    34→import { TimerCard } from "@/components/volna/timer-card";
+    35→import { useT } from "@/lib/i18n";
+    36→import { Slider } from "@/components/ui/slider";
+    37→import { haptic } from "@/lib/telegram";
+    38→import { cn } from "@/lib/utils";
+    39→
+    40→export function FullPlayer() {
+    41→  const expanded = usePlayer((s) => s.expanded);
+    42→  const setExpanded = usePlayer((s) => s.setExpanded);
+    43→  const current = usePlayer((s) => s.current);
+    44→  const queue = usePlayer((s) => s.queue);
+    45→  const isPlaying = usePlayer((s) => s.isPlaying);
+    46→  const progress = usePlayer((s) => s.progress);
+    47→  const duration = usePlayer((s) => s.duration);
+    48→  const volume = usePlayer((s) => s.volume);
+    49→  const repeat = usePlayer((s) => s.repeat);
+    50→  const shuffle = usePlayer((s) => s.shuffle);
+    51→  const toggle = usePlayer((s) => s.toggle);
+    52→  const next = usePlayer((s) => s.next);
+    53→  const prev = usePlayer((s) => s.prev);
+    54→  const seek = usePlayer((s) => s.seek);
+    55→  const setVolume = usePlayer((s) => s.setVolume);
+    56→  const toggleRepeat = usePlayer((s) => s.toggleRepeat);
+    57→  const toggleShuffle = usePlayer((s) => s.toggleShuffle);
+    58→  const reorderQueue = usePlayer((s) => s.reorderQueue);
+    59→  const playQueueAt = usePlayer((s) => s.playQueueAt);
+    60→
+    61→  const liked = useLibrary((s) => (current ? Boolean(s.likeIds[current.id]) : false));
+    62→  const toggleLike = useLibrary((s) => s.toggleLike);
+    63→
+    64→  const [queueOpen, setQueueOpen] = useState(false);
+    65→  const [timerOpen, setTimerOpen] = useState(false);
+    66→  const [mixBusy, setMixBusy] = useState<"radio" | "similar" | null>(null);
+    67→  const t = useT();
+    68→
+    69→  const setRoomOpen = usePlayer((s) => s.setRoomOpen);
+    70→  const registerMix = useLibrary((s) => s.registerMix);
+    71→
+    72→  const isRadio = current?.source === "radio";
+    73→  const hasAuthorRadio = !isRadio && current?.source !== "deezer";
+    74→  const headerLabel = isRadio
+    75→    ? "Волна · прямой эфир"
+    76→    : current?.previewOnly
+    77→      ? "Волна · превью 30 с"
+    78→      : "Волна · сейчас играет";
+    79→
+    80→  const pct = duration > 0 ? (progress / duration) * 100 : 0;
+    81→
+    82→  const shareCurrent = async () => {
+    83→    if (!current) return;
+    84→    const url = current.permalink ?? (typeof window !== "undefined" ? window.location.origin : "");
+    85→    const text = `${current.title} — ${current.artist} · ${t("share_text")}`;
+    86→    try {
+    87→      if (typeof navigator !== "undefined" && navigator.share) {
+    88→        await navigator.share({ title: current.title, text, url });
+    89→        return;
+    90→      }
+    91→    } catch {
+    92→      return; // canceled
+    93→    }
+    94→    try {
+    95→      await navigator.clipboard.writeText(`${text} ${url}`);
+    96→      toast.success(t("share_copied"));
+    97→    } catch {
+    98→      // clipboard unavailable
+    99→    }
+   100→  };
+   101→
+   102→  const launchRadio = async () => {
+   103→    if (!current || mixBusy) return;
+   104→    haptic("light");
+   105→    setMixBusy("radio");
+   106→    try {
+   107→      const ok = await startArtistRadio(current);
+   108→      registerMix();
+   109→      if (ok) {
+   110→        toast.success(`Радио автора: ${current.artist}`, { description: "Играем лучшие треки этого автора" });
+   111→      } else {
+   112→        toast.error("Не нашлось других треков этого автора");
+   113→      }
+   114→    } catch {
+   115→      toast.error("Не удалось собрать радио — проверьте соединение");
+   116→    } finally {
+   117→      setMixBusy(null);
+   118→    }
+   119→  };
+   120→
+   121→  const launchSimilar = async () => {
+   122→    if (!current || mixBusy) return;
+   123→    haptic("light");
+   124→    setMixBusy("similar");
+   125→    try {
+   126→      const ok = await startSimilarMix(current);
+   127→      registerMix();
+   128→      if (ok) {
+   129→        toast.success(isRadio ? "Похожие станции добавлены" : "Похожий микс собран", {
+   130→          description: isRadio
+   131→            ? "Текущая станция продолжит играть, дальше — похожие"
+   132→            : "Текущий трек продолжит играть, дальше — похожее",
+   133→        });
+   134→      } else {
+   135→        toast.error(isRadio ? "Не удалось найти похожие станции" : "Не удалось найти похожие треки");
+   136→      }
+   137→    } catch {
+   138→      toast.error("Не удалось собрать микс — проверьте соединение");
+   139→    } finally {
+   140→      setMixBusy(null);
+   141→    }
+   142→  };
+   143→
+   144→  return (
+   145→    <AnimatePresence>
+   146→      {expanded && current && (
+   147→        <motion.div
+   148→          key="full-player"
+   149→          role="dialog"
+   150→          aria-label="Полноэкранный плеер"
+   151→          initial={{ y: "100%" }}
+   152→          animate={{ y: 0 }}
+   153→          exit={{ y: "100%" }}
+   154→          transition={{ type: "spring", damping: 30, stiffness: 300 }}
+   155→          className="absolute inset-0 z-40 flex flex-col overflow-hidden bg-[var(--bg)]"
+   156→        >
+   157→          {/* ambient artwork glow */}
+   158→          <div aria-hidden className="pointer-events-none absolute inset-0">
+   159→            {current.artworkLarge && (
+   160→              <img
+   161→                src={current.artworkLarge}
+   162→                alt=""
+   163→                className="h-full w-full scale-125 object-cover opacity-25 blur-3xl"
+   164→              />
+   165→            )}
+   166→            <div className="absolute inset-0 bg-gradient-to-b from-[#0B0B0F]/40 via-[#0B0B0F]/80 to-[#0B0B0F]" />
+   167→          </div>
+   168→
+   169→          <div className="relative flex flex-1 flex-col px-6 pb-[max(20px,env(safe-area-inset-bottom))] pt-4">
+   170→            <div className="flex items-center justify-between">
+   171→              <button
+   172→                type="button"
+   173→                aria-label="Свернуть плеер"
+   174→                onClick={() => setExpanded(false)}
+   175→                className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--surface-3)] text-[var(--v-text-2)] transition-colors hover:text-[var(--v-text)]"
+   176→              >
+   177→                <ChevronDown className="h-6 w-6" />
+   178→              </button>
+   179→              <p className="max-w-[45%] truncate text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--v-text-3)]">
+   180→                {headerLabel}
+   181→              </p>
+   182→              {current.genre ? (
+   183→                <span className="max-w-[120px] truncate rounded-full bg-[var(--surface-4)] px-2.5 py-1 text-[11px] font-medium text-[var(--v-text-2)]">
+   184→                  {genreLabel(current.genre)}
+   185→                </span>
+   186→              ) : (
+   187→                <span className="w-10" />
+   188→              )}
+   189→            </div>
+   190→
+   191→            <div className="volna-scroll mt-4 flex flex-1 flex-col overflow-y-auto sm:justify-center">
+   192→              <motion.div
+   193→                animate={{ scale: isPlaying ? 1 : 0.96 }}
+   194→                transition={{ type: "spring", damping: 20, stiffness: 200 }}
+   195→                className="relative mx-auto w-full max-w-[min(64vw,270px)]"
+   196→              >
+   197→                <div
+   198→                  aria-hidden
+   199→                  className={cn(
+   200→                    "absolute -inset-5 rounded-[36px] bg-gradient-to-br from-violet-600/25 to-blue-600/25 blur-2xl transition-opacity duration-700",
+   201→                    isPlaying ? "opacity-100" : "opacity-30"
+   202→                  )}
+   203→                />
+   204→                <Artwork
+   205→                  src={current.artworkLarge ?? current.artworkSmall}
+   206→                  alt={current.title}
+   207→                  rounded="rounded-[24px]"
+   208→                  className="relative aspect-square w-full border border-white/[0.1] shadow-2xl"
+   209→                />
+   210→              </motion.div>
+   211→
+   212→              <div className="mt-5 flex items-start justify-between gap-4">
+   213→                <div className="min-w-0">
+   214→                  <h2 className="font-display truncate text-[21px] font-bold leading-tight text-[var(--v-text)]">
+   215→                    {current.title}
+   216→                  </h2>
+   217→                  <p className="mt-1 truncate text-[15px] text-[var(--v-text-2)]">{current.artist}</p>
+   218→                </div>
+   219→                <button
+   220→                  type="button"
+   221→                  aria-label={liked ? "Убрать из избранного" : "В избранное"}
+   222→                  onClick={() => toggleLike(current)}
+   223→                  className="shrink-0 p-2"
+   224→                >
+   225→                  <Heart
+   226→                    className={cn("h-7 w-7 transition-all", liked && "scale-110 text-violet-400 fill-violet-400")}
+   227→                    fill={liked ? "currentColor" : "none"}
+   228→                    strokeWidth={1.6}
+   229→                  />
+   230→                </button>
+   231→              </div>
+   232→
+   233→              {/* in-playback mixes: author radio / similar mix / queue */}
+   234→              <div
+   235→                className={cn("mt-4 grid gap-2", hasAuthorRadio ? "grid-cols-3" : "grid-cols-2")}
+   236→                role="group"
+   237→                aria-label="Миксы и очередь"
+   238→              >
+   239→                {!hasAuthorRadio ? null : (
+   240→                  <MixPill
+   241→                    icon={mixBusy === "radio" ? Loader2 : User}
+   242→                    spinning={mixBusy === "radio"}
+   243→                    label="Автор"
+   244→                    title={`Радио автора — ${current.artist}`}
+   245→                    onClick={() => void launchRadio()}
+   246→                  />
+   247→                )}
+   248→                <MixPill
+   249→                  icon={mixBusy === "similar" ? Loader2 : Sparkles}
+   250→                  spinning={mixBusy === "similar"}
+   251→                  label={isRadio ? "Станции" : "Похожее"}
+   252→                  title={isRadio ? "Похожие станции по тегу" : "Похожий микс из похожих композиций"}
+   253→                  onClick={() => void launchSimilar()}
+   254→                />
+   255→                <MixPill
+   256→                  icon={ListMusic}
+   257→                  label={queue.length > 1 ? `Очередь · ${queue.length}` : "Очередь"}
+   258→                  title="Очередь плейлиста — порядок можно менять"
+   259→                  onClick={() => {
+   260→                    haptic("light");
+   261→                    setQueueOpen(true);
+   262→                  }}
+   263→                />
+   264→              </div>
+   265→
+   266→              {/* share / listen together / sleep timer */}
+   267→              <div className="mt-2 flex items-center justify-center gap-2">
+   268→                <button
+   269→                  type="button"
+   270→                  title={t("listen_together")}
+   271→                  aria-label={t("listen_together")}
+   272→                  onClick={() => {
+   273→                    haptic("light");
+   274→                    setRoomOpen(true);
+   275→                  }}
+   276→                  className="flex h-9 items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface-3)] px-3.5 text-[12px] font-medium text-[var(--v-text-2)] transition-all hover:bg-white/[0.1] hover:text-[var(--v-text)] active:scale-95"
+   277→                >
+   278→                  <Users className="h-3.5 w-3.5" />
+   279→                  {t("listen_together")}
+   280→                </button>
+   281→                <button
+   282→                  type="button"
+   283→                  title={t("sleep_timer")}
+   284→                  aria-label={t("sleep_timer")}
+   285→                  onClick={() => {
+   286→                    haptic("light");
+   287→                    setTimerOpen(true);
+   288→                  }}
+   289→                  className="flex h-9 items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface-3)] px-3.5 text-[12px] font-medium text-[var(--v-text-2)] transition-all hover:bg-white/[0.1] hover:text-[var(--v-text)] active:scale-95"
+   290→                >
+   291→                  <TimerIcon className="h-3.5 w-3.5" />
+   292→                  {t("sleep_timer")}
+   293→                </button>
+   294→                <button
+   295→                  type="button"
+   296→                  title={t("act_share")}
+   297→                  aria-label={t("act_share")}
+   298→                  onClick={() => {
+   299→                    haptic("light");
+   300→                    void shareCurrent();
+   301→                  }}
+   302→                  className="flex h-9 items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface-3)] px-3.5 text-[12px] font-medium text-[var(--v-text-2)] transition-all hover:bg-white/[0.1] hover:text-[var(--v-text)] active:scale-95"
+   303→                >
+   304→                  <Share2 className="h-3.5 w-3.5" />
+   305→                  {t("act_share")}
+   306→                </button>
+   307→              </div>
+   308→
+   309→              {/* seek — hidden for live radio, replaced by a LIVE indicator */}
+   310→              {isRadio ? (
+   311→                <div
+   312→                  aria-label="Прямой эфир"
+   313→                  className="mt-5 flex items-center justify-center gap-2.5 rounded-2xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-3"
+   314→                >
+   315→                  <span className="relative flex h-2 w-2">
+   316→                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
+   317→                    <span className="relative inline-flex h-2 w-2 rounded-full bg-red-500" />
+   318→                  </span>
+   319→                  <span className="text-[12px] font-semibold uppercase tracking-[0.18em] text-[var(--v-text-2)]">
+   320→                    Прямой эфир · без перемотки
+   321→                  </span>
+   322→                </div>
+   323→              ) : (
+   324→                <div className="mt-5">
+   325→                  <Slider
+   326→                    value={[Math.min(progress, duration || 0)]}
+   327→                    max={duration || current.duration || 1}
+   328→                    step={1}
+   329→                    onValueChange={([v]) => seek(v)}
+   330→                    aria-label="Перемотка"
+   331→                    className="[&_[data-slot=slider-range]]:bg-gradient-to-r [&_[data-slot=slider-range]]:from-violet-400 [&_[data-slot=slider-range]]:to-blue-400"
+   332→                  />
+   333→                  <div className="mt-2 flex justify-between text-[12px] tabular-nums text-[var(--v-text-3)]">
+   334→                    <span>{formatDuration(progress)}</span>
+   335→                    <span>-{formatDuration(Math.max(0, (duration || current.duration) - progress))}</span>
+   336→                  </div>
+   337→                </div>
+   338→              )}
+   339→
+   340→              {/* controls */}
+   341→              <div className="mt-5 flex items-center justify-between">
+   342→                <button
+   343→                  type="button"
+   344→                  aria-label="Перемешать"
+   345→                  onClick={() => {
+   346→                    haptic("light");
+   347→                    toggleShuffle();
+   348→                  }}
+   349→                  className={cn("p-2 transition-colors", shuffle ? "text-violet-400" : "text-[var(--v-text-3)] hover:text-[var(--v-text)]")}
+   350→                >
+   351→                  <Shuffle className="h-[22px] w-[22px]" />
+   352→                </button>
+   353→
+   354→                <button
+   355→                  type="button"
+   356→                  aria-label="Предыдущий"
+   357→                  onClick={() => {
+   358→                    haptic("light");
+   359→                    prev();
+   360→                  }}
+   361→                  className="p-2 text-[var(--v-text)] transition-transform active:scale-90"
+   362→                >
+   363→                  <SkipBack className="h-8 w-8" fill="currentColor" />
+   364→                </button>
+   365→
+   366→                <button
+   367→                  type="button"
+   368→                  aria-label={isPlaying ? "Пауза" : "Играть"}
+   369→                  onClick={() => {
+   370→                    haptic("medium");
+   371→                    toggle();
+   372→                  }}
+   373→                  className="flex h-[70px] w-[70px] items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-blue-500 text-white shadow-[0_16px_40px_-8px_rgba(109,90,230,0.7)] transition-transform active:scale-95"
+   374→                >
+   375→                  {isPlaying ? (
+   376→                    <Pause className="h-9 w-9" fill="currentColor" />
+   377→                  ) : (
+   378→                    <Play className="h-9 w-9 translate-x-[2px]" fill="currentColor" />
+   379→                  )}
+   380→                </button>
+   381→
+   382→                <button
+   383→                  type="button"
+   384→                  aria-label="Следующий"
+   385→                  onClick={() => {
+   386→                    haptic("light");
+   387→                    next();
+   388→                  }}
+   389→                  className="p-2 text-[var(--v-text)] transition-transform active:scale-90"
+   390→                >
+   391→                  <SkipForward className="h-8 w-8" fill="currentColor" />
+   392→                </button>
+   393→
+   394→                <button
+   395→                  type="button"
+   396→                  aria-label="Повтор"
+   397→                  onClick={() => {
+   398→                    haptic("light");
+   399→                    toggleRepeat();
+   400→                  }}
+   401→                  className={cn("p-2 transition-colors", repeat ? "text-violet-400" : "text-[var(--v-text-3)] hover:text-[var(--v-text)]")}
+   402→                >
+   403→                  <Repeat className="h-[22px] w-[22px]" />
+   404→                </button>
+   405→              </div>
+   406→
+   407→              {/* volume (desktop / wide screens) */}
+   408→              <div className="mt-6 hidden items-center gap-3 sm:flex">
+   409→                <Volume2 className="h-4 w-4 shrink-0 text-[var(--v-text-3)]" />
+   410→                <Slider
+   411→                  value={[Math.round(volume * 100)]}
+   412→                  max={100}
+   413→                  step={1}
+   414→                  onValueChange={([v]) => setVolume(v / 100)}
+   415→                  aria-label="Громкость"
+   416→                />
+   417→              </div>
+   418→            </div>
+   419→          </div>
+   420→
+   421→          {/* ------------------------- timer sheet ------------------------- */}
+   422→          <AnimatePresence>
+   423→            {timerOpen && (
+   424→              <>
+   425→                <motion.button
+   426→                  key="timer-backdrop"
+   427→                  type="button"
+   428→                  aria-label="Закрыть"
+   429→                  initial={{ opacity: 0 }}
+   430→                  animate={{ opacity: 1 }}
+   431→                  exit={{ opacity: 0 }}
+   432→                  onClick={() => setTimerOpen(false)}
+   433→                  className="absolute inset-0 z-50 cursor-default bg-black/60"
+   434→                />
+   435→                <motion.div
+   436→                  key="timer-sheet"
+   437→                  role="dialog"
+   438→                  aria-label={t("sleep_timer")}
+   439→                  initial={{ y: "100%" }}
+   440→                  animate={{ y: 0 }}
+   441→                  exit={{ y: "100%" }}
+   442→                  transition={{ type: "spring", damping: 30, stiffness: 320 }}
+   443→                  className="absolute inset-x-0 bottom-0 z-[51] mx-auto max-w-[520px] rounded-t-3xl border-t border-[var(--line-strong)] bg-[var(--surface)] p-4 pb-[max(16px,env(safe-area-inset-bottom))]"
+   444→                >
+   445→                  <TimerCard compact />
+   446→                  <button
+   447→                    type="button"
+   448→                    onClick={() => setTimerOpen(false)}
+   449→                    className="mt-3 h-11 w-full rounded-2xl bg-white text-[14.5px] font-semibold text-black"
+   450→                  >
+   451→                    {t("settings_done")}
+   452→                  </button>
+   453→                </motion.div>
+   454→              </>
+   455→            )}
+   456→          </AnimatePresence>
+   457→
+   458→          {/* ------------------------- queue sheet ------------------------- */}
+   459→          <AnimatePresence>
+   460→            {queueOpen && (
+   461→              <motion.div
+   462→                key="queue-sheet"
+   463→                role="dialog"
+   464→                aria-label="Очередь плейлиста"
+   465→                initial={{ x: "100%" }}
+   466→                animate={{ x: 0 }}
+   467→                exit={{ x: "100%" }}
+   468→                transition={{ type: "spring", damping: 32, stiffness: 320 }}
+   469→                className="absolute inset-0 z-50 flex flex-col bg-[var(--bg)]"
+   470→              >
+   471→                <div className="flex items-center gap-2 border-b border-[var(--line)] px-4 py-4">
+   472→                  <button
+   473→                    type="button"
+   474→                    aria-label="Назад к плееру"
+   475→                    onClick={() => setQueueOpen(false)}
+   476→                    className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--surface-3)] text-[var(--v-text-2)] transition-colors hover:text-[var(--v-text)]"
+   477→                  >
+   478→                    <ChevronLeft className="h-6 w-6" />
+   479→                  </button>
+   480→                  <div className="min-w-0 flex-1">
+   481→                    <h3 className="font-display text-[17px] font-bold leading-none">Очередь</h3>
+   482→                    <p className="mt-1 text-[11px] uppercase tracking-[0.18em] text-[var(--v-text-3)]">
+   483→                      {queue.length} · тяните, чтобы поменять порядок
+   484→                    </p>
+   485→                  </div>
+   486→                </div>
+   487→
+   488→                {queue.length <= 1 ? (
+   489→                  <div className="flex flex-1 flex-col items-center justify-center gap-2 px-8 text-center">
+   490→                    <ListMusic className="h-9 w-9 text-[var(--v-text-4)]" />
+   491→                    <p className="text-[14px] text-[var(--v-text-2)]">В очереди только текущий трек</p>
+   492→                    <p className="text-[12.5px] leading-snug text-[var(--v-text-3)]">
+   493→                      Запустите волну, чарт или «Похожее» — и следующая музыка появится здесь
+   494→                    </p>
+   495→                  </div>
+   496→                ) : (
+   497→                  <Reorder.Group
+   498→                    axis="y"
+   499→                    values={queue.map((t) => t.id)}
+   500→                    onReorder={reorderQueue}
+   501→                    className="volna-scroll flex-1 space-y-0.5 overflow-y-auto px-3 pb-10 pt-2"
+   502→                  >
+   503→                    {queue.map((track, i) => (
+   504→                      <QueueRow
+   505→                        key={track.id}
+   506→                        track={track}
+   507→                        index={i}
+   508→                        isCurrent={track.id === current.id}
+   509→                        isPlaying={isPlaying}
+   510→                        onPlay={() => {
+   511→                          haptic("light");
+   512→                          playQueueAt(queue, i);
+   513→                        }}
+   514→                        onRemove={() => {
+   515→                          haptic("light");
+   516→                          usePlayer.getState().removeFromQueue(track.id);
+   517→                        }}
+   518→                      />
+   519→                    ))}
+   520→                  </Reorder.Group>
+   521→                )}
+   522→              </motion.div>
+   523→            )}
+   524→          </AnimatePresence>
+   525→        </motion.div>
+   526→      )}
+   527→    </AnimatePresence>
+   528→  );
+   529→}
+   530→
+   531→function MixPill({
+   532→  icon: Icon,
+   533→  label,
+   534→  title,
+   535→  onClick,
+   536→  spinning = false,
+   537→}: {
+   538→  icon: typeof User;
+   539→  label: string;
+   540→  title: string;
+   541→  onClick: () => void;
+   542→  spinning?: boolean;
+   543→}) {
+   544→  return (
+   545→    <button
+   546→      type="button"
+   547→      title={title}
+   548→      aria-label={title}
+   549→      onClick={onClick}
+   550→      className={cn(
+   551→        "flex h-9 items-center justify-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface-3)] px-2",
+   552→        "text-[12px] font-medium text-[var(--v-text-2)] transition-all hover:bg-white/[0.1] hover:text-[var(--v-text)] active:scale-95",
+   553→        "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-violet-500/60"
+   554→      )}
+   555→    >
+   556→      <Icon className={cn("h-3.5 w-3.5", spinning && "animate-spin")} />
+   557→      <span className="max-w-[72px] truncate">{label}</span>
+   558→    </button>
+   559→  );
+   560→}
+   561→
+   562→function QueueRow({
+   563→  track,
+   564→  index,
+   565→  isCurrent,
+   566→  isPlaying,
+   567→  onPlay,
+   568→  onRemove,
+   569→}: {
+   570→  track: Track;
+   571→  index: number;
+   572→  isCurrent: boolean;
+   573→  isPlaying: boolean;
+   574→  onPlay: () => void;
+   575→  onRemove: () => void;
+   576→}) {
+   577→  const dragControls = useDragControls();
+   578→
+   579→  return (
+   580→    <Reorder.Item
+   581→      value={track.id}
+   582→      dragListener={false}
+   583→      dragControls={dragControls}
+   584→      whileDrag={{ scale: 1.03, backgroundColor: "rgba(124,58,237,0.14)" }}
+   585→      className={cn(
+   586→        "flex touch-pan-y items-center gap-2 rounded-2xl px-2 py-1.5",
+   587→        isCurrent ? "bg-[var(--surface-4)]" : "bg-transparent"
+   588→      )}
+   589→    >
+   590→      <button
+   591→        type="button"
+   592→        aria-label="Переместить трек"
+   593→        onPointerDown={(e) => dragControls.start(e)}
+   594→        className="touch-none shrink-0 cursor-grab p-1 text-[var(--v-text-4)] transition-colors hover:text-[var(--v-text-2)] active:cursor-grabbing"
+   595→      >
+   596→        <GripVertical className="h-4 w-4" />
+   597→      </button>
+   598→
+   599→      <span className="w-4 shrink-0 text-center text-[11px] tabular-nums text-[var(--v-text-4)]">{index + 1}</span>
+   600→
+   601→      <button
+   602→        type="button"
+   603→        onClick={onPlay}
+   604→        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl py-1 text-left focus-visible:outline-none"
+   605→      >
+   606→        <div className="relative shrink-0">
+   607→          <Artwork src={track.artworkSmall} alt="" decorative rounded="rounded-lg" className="h-10 w-10" />
+   608→          {isCurrent && (
+   609→            <span className="absolute inset-0 flex items-center justify-center rounded-lg bg-black/55">
+   610→              {isPlaying ? (
+   611→                <Pause className="h-4 w-4 text-white" fill="currentColor" />
+   612→              ) : (
+   613→                <Play className="h-4 w-4 translate-x-[1px] text-white" fill="currentColor" />
+   614→              )}
+   615→            </span>
+   616→          )}
+   617→        </div>
+   618→        <div className="min-w-0 flex-1">
+   619→          <p className={cn("truncate text-[13.5px] font-medium leading-tight", isCurrent ? "text-violet-300" : "text-[var(--v-text)]")}>
+   620→            {track.title}
+   621→          </p>
+   622→          <p className="truncate text-[12px] leading-tight text-[var(--v-text-3)]">
+   623→            {track.artist}
+   624→          </p>
+   625→        </div>
+   626→        <span className="shrink-0 text-[11px] tabular-nums text-[var(--v-text-3)]">
+   627→          {track.duration > 0 ? formatDuration(track.duration) : ""}
+   628→        </span>
+   629→      </button>
+   630→
+   631→      {!isCurrent && (
+   632→        <button
+   633→          type="button"
+   634→          aria-label={`Убрать ${track.title} из очереди`}
+   635→          onClick={onRemove}
+   636→          className="shrink-0 p-1.5 text-[var(--v-text-4)] transition-colors hover:text-[var(--v-text-2)] focus-visible:outline-none"
+   637→        >
+   638→          <X className="h-4 w-4" />
+   639→        </button>
+   640→      )}
+   641→    </Reorder.Item>
+   642→  );
+   643→}
+   644→
