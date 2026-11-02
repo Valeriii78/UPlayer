@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { resolveLang, useSettings, Lang } from "@/lib/store/settings";
 import { uk, de, fr, es, it, tr } from "@/lib/i18n-langs";
+import { pt, pl, id, nl, ar, fa, ja, ko, hi, zh } from "@/lib/i18n-langs-more";
 
 /** UI translations. Russian is the base language; fallback chain: lang -> en -> ru -> key. */
 
@@ -89,6 +90,7 @@ const ru: Record<string, string> = {
   download_started: "Загрузка началась",
   download_browser: "Открыли в браузере — файл скачается там",
   download_searching: "Ищем скачиваемую копию…",
+  download_preparing: "Готовим файл для скачивания — обычно это меньше минуты…",
   download_not_found: "Скачиваемой копии не нашлось — этот трек можно только слушать",
 
   // radio
@@ -228,6 +230,13 @@ const ru: Record<string, string> = {
   artist_releases: "Альбомы и синглы",
   artist_similar: "Похожие исполнители",
   artist_listeners: "слушателей в месяц",
+  artist_single: "Сингл",
+  artist_album: "Альбом",
+  artist_not_found: "Исполнитель не найден",
+  act_artist_card: "Исполнитель",
+  act_artist_card_desc: "Карточка: популярное, альбомы, похожие",
+  preview_badge: "превью · 30 с",
+  full_pending: "готовим полную версию…",
 
   // search extras
   search_history: "Вы искали",
@@ -384,6 +393,7 @@ const en: Record<string, string> = {
   download_started: "Download started",
   download_browser: "Opened in your browser — the file downloads there",
   download_searching: "Looking for a downloadable copy…",
+  download_preparing: "Preparing the file for download — usually under a minute…",
   download_not_found: "No downloadable copy found — this track can only be streamed",
 
   radio_stations: "Stations",
@@ -516,6 +526,13 @@ const en: Record<string, string> = {
   artist_releases: "Albums and singles",
   artist_similar: "Similar artists",
   artist_listeners: "monthly listeners",
+  artist_single: "Single",
+  artist_album: "Album",
+  artist_not_found: "Artist not found",
+  act_artist_card: "Artist",
+  act_artist_card_desc: "Artist page: top tracks, albums, similar",
+  preview_badge: "preview · 30 s",
+  full_pending: "preparing the full version…",
 
   // search extras
   search_history: "Recent searches",
@@ -672,6 +689,7 @@ const az: Record<string, string> = {
   download_started: "Yükləmə başladı",
   download_browser: "Brauzerdə açıldı — fayl orada yüklənəcək",
   download_searching: "Yüklənə bilən nüsxə axtarılır…",
+  download_preparing: "Yükləmə üçün fayl hazırlanır — adətən dəqiqədən az çəkir…",
   download_not_found: "Yüklənə bilən nüsxə tapılmadı — bu trek yalnız dinlənilə bilər",
 
   radio_stations: "Stansiyalar",
@@ -804,6 +822,13 @@ const az: Record<string, string> = {
   artist_releases: "Albomlar və sinqllar",
   artist_similar: "Oxşar ifaçılar",
   artist_listeners: "aylıq dinləyici",
+  artist_single: "Sinql",
+  artist_album: "Albom",
+  artist_not_found: "İfaçı tapılmadı",
+  act_artist_card: "İfaçı",
+  act_artist_card_desc: "Səhifə ifaçı: populyar treklər, albomlar, oxşarlar",
+  preview_badge: "prevyu · 30 san",
+  full_pending: "tam versiya hazırlanır…",
 
   // search extras
   search_history: "Axtardıqlarınız",
@@ -882,7 +907,10 @@ const az: Record<string, string> = {
   lang_auto_telegram: "Avtomatik · Telegram",
 };
 
-const DICTS: Record<Lang, Record<string, string>> = { ru, en, az, uk, de, fr, es, it, tr };
+const DICTS: Record<Lang, Record<string, string>> = {
+  ru, en, az, uk, de, fr, es, it, tr,
+  pt, pl, id, nl, ar, fa, ja, ko, hi, zh,
+};
 
 export function translate(lang: Lang, key: string): string {
   return DICTS[lang]?.[key] ?? en[key] ?? ru[key] ?? key;

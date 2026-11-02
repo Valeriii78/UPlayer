@@ -8,6 +8,7 @@ import {
   Radio,
   Share2,
   Sparkles,
+  UserRound,
   ExternalLink,
   X,
 } from "lucide-react";
@@ -16,7 +17,10 @@ import { offlineHas, offlineRemove, offlineSave } from "@/lib/offline-store";
 import { Track } from "@/lib/types";
 import { usePlayer } from "@/lib/store/player";
 import { useLibrary } from "@/lib/store/library";
+import { useArtistView } from "@/lib/store/artist-view";
 import { startArtistRadio, startSimilarMix } from "@/lib/mix";
+import { searchDeezerArtist } from "@/lib/deezer-client";
+import { downloadUrlOf, fullTrackEligible, waitForFullUrl } from "@/lib/fulltrack";
 import { openLink, haptic } from "@/lib/telegram";
 import { useT } from "@/lib/i18n";
 import { Artwork } from "@/components/volna/artwork";
@@ -51,7 +55,10 @@ export function TrackSheet({ track, queue, open, onClose }: { track: Track; queu
   // youtube/soundcloud have no direct file — we look for a downloadable copy
   // of the same song in the open Audius catalog (/api/download/find)
   const needsCopySearch = !downloadUrl && (track.source === "youtube" || track.source === "soundcloud");
-  const canDownload = Boolean(downloadUrl) || (needsCopySearch && Boolean(track.title) && track.source !== "radio");
+  // every regular track can now be rendered server-side into a real full MP3
+  const canDownload =
+    (Boolean(downloadUrl) || fullTrackEligible(track) || (needsCopySearch && Boolean(track.title))) &&
+    track.source !== "radio";
   const artistRadioOk = track.source !== "radio" && track.source !== "deezer";
 
   const act = (fn: () => void) => () => {
@@ -122,13 +129,42 @@ export function TrackSheet({ track, queue, open, onClose }: { track: Track; queu
     }
   };
 
+  /** Open the artist card (photo, top tracks, albums, similar) — as in the
+   *  original, where every track led to its artist page. */
+  const openArtistCard = async () => {
+    if (!track.artist) return;
+    const found = await searchDeezerArtist(track.artist).catch(() => null);
+    if (found) {
+      useArtistView.getState().open({
+        id: String(found.id),
+        name: found.name,
+        picture: found.picture_big || found.picture_medium || null,
+        fans: found.nb_fan ?? 0,
+      });
+    } else {
+      toast.error(t("artist_not_found"), { duration: 4000 });
+    }
+  };
+
   const download = async () => {
+    const name = `${track.artist} — ${track.title}`.replace(/[\\/:*?"<>|]+/g, "").slice(0, 80).trim();
+    // 1) best path: the server renders the real full-length MP3 (the «Веб»
+    //    provider from the original) — works for previews, YouTube and
+    //    SoundCloud rows alike; the 30-second preview is only a fallback now
+    if (fullTrackEligible(track)) {
+      toast.info(t("download_preparing"), { id: "dl-prep", duration: 15_000 });
+      const ready = await waitForFullUrl(track, 150_000);
+      if (ready) {
+        openDownload(downloadUrlOf(ready.key, name || "track"));
+        return;
+      }
+      toast.info(t("download_searching"), { id: "dl-prep", duration: 4000 });
+    }
     if (downloadUrl) {
       openDownload(downloadUrl);
       return;
     }
     if (!needsCopySearch) return;
-    toast.info(t("download_searching"), { duration: 4000 });
     try {
       const res = await fetch(
         `/api/download/find?artist=${encodeURIComponent(track.artist)}&title=${encodeURIComponent(track.title)}` +
@@ -164,6 +200,13 @@ export function TrackSheet({ track, queue, open, onClose }: { track: Track; queu
       desc: t("act_artist_desc"),
       hidden: !artistRadioOk,
       onClick: act(() => void launchArtistRadio()),
+    },
+    {
+      icon: UserRound,
+      label: t("act_artist_card"),
+      desc: t("act_artist_card_desc"),
+      hidden: track.source === "radio",
+      onClick: act(() => void openArtistCard()),
     },
     {
       icon: ListPlus,
@@ -209,7 +252,7 @@ export function TrackSheet({ track, queue, open, onClose }: { track: Track; queu
     },
     {
       icon: Download,
-      label: needsCopySearch ? t("act_download") : track.previewOnly ? t("act_download_preview") : t("act_download"),
+      label: t("act_download"),
       hidden: !canDownload,
       onClick: act(() => void download()),
     },

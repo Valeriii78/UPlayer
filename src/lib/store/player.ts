@@ -9,6 +9,13 @@ import { useLibrary } from "@/lib/store/library";
 import { useSettings } from "@/lib/store/settings";
 import { RoomAction } from "@/lib/room-protocol";
 import { haptic } from "@/lib/telegram";
+import {
+  audioUrlOf,
+  fullTrackEligible,
+  getReadyFullUrl,
+  pollFullTrack,
+  prepareFullTrack,
+} from "@/lib/fulltrack";
 
 /**
  * Global audio player built on two interchangeable backends:
@@ -31,6 +38,10 @@ interface PlayerState {
   shuffle: boolean;
   expanded: boolean;
   error: string | null;
+  /** server-side full-track render (yt-dlp) is being prepared for the current track */
+  fullPreparing: boolean;
+  /** the server-side full file is cached — playback already uses it / download can */
+  fullReady: boolean;
 
   // listen-together room mode: controls are routed to the room instead of the local queue
   roomCode: string | null;
@@ -307,12 +318,69 @@ export const usePlayer = create<PlayerState>()((set, get) => {
 
   const audioOf = () => getAudio();
 
-  /** Archive tracks have no direct URL until we ask /api/archive/metadata.
-   *  Preview-only rows (Apple charts, Deezer search — 30-second clips) are
-   *  upgraded to a FULL track here: 1) embedded YouTube player via /match,
-   *  2) best match from our own full-track sources (Audius), 3) the preview. */
+  /** Server render finished: mark availability and, when the 30-second
+   *  preview is on the plain audio element, swap to the full MP3 in place
+   *  (position is preserved). Never interrupts the YouTube iframe — it is
+   *  already playing the full song. */
+  const onFullReady = (track: Track, key: string, viaAudio: boolean) => {
+    const s = usePlayer.getState();
+    if (s.current?.id !== track.id) return; // the user moved on
+    set({ fullPreparing: false, fullReady: true });
+    if (!viaAudio) return;
+    const a = audioOf();
+    if (!a || !a.currentSrc) return;
+    const pos = Number.isFinite(a.currentTime) ? a.currentTime : 0;
+    const wasPlaying = !a.paused;
+    try {
+      a.src = audioUrlOf(key);
+      a.addEventListener(
+        "loadedmetadata",
+        () => {
+          try {
+            if (pos > 0.5) a.currentTime = pos;
+          } catch {
+            /* not seekable — start from the top */
+          }
+        },
+        { once: true }
+      );
+      if (wasPlaying) void a.play().catch(() => set({ isPlaying: false }));
+    } catch {
+      /* keep the preview playing */
+    }
+  };
+
+  /** Queue the server-side render for the current track and swap seamlessly
+   *  when it lands (the «Веб» provider from the original bot). */
+  const scheduleFullUpgrade = (track: Track, viaAudio: boolean) => {
+    if (!fullTrackEligible(track)) return;
+    // already a real file (Audius / Archive / server MP3) — nothing to render
+    if (track.previewOnly === false && track.source !== "youtube") return;
+    void (async () => {
+      const prep = await prepareFullTrack(track.artist, track.title, track.duration ?? undefined);
+      if (!prep) return;
+      if (prep.status === "done") {
+        onFullReady(track, prep.key, viaAudio);
+        return;
+      }
+      if (prep.status === "failed") {
+        set({ fullPreparing: false });
+        return;
+      }
+      set({ fullPreparing: true });
+      const outcome = await pollFullTrack(prep.key, 150_000);
+      if (outcome === "done") onFullReady(track, prep.key, viaAudio);
+      else set({ fullPreparing: false });
+    })();
+  };
+
   const ytUpgradeCache = new Map<string, Track | null>();
 
+  /** Archive tracks have no direct URL until we ask /api/archive/metadata.
+   *  Preview-only rows (Apple charts, Deezer search — 30-second clips) are
+   *  upgraded to a FULL track here: 0) server-rendered MP3 (yt-dlp, instant
+   *  on cache hit), 1) embedded YouTube player via /match, 2) best match from
+   *  our own full-track sources (Audius), 3) the preview. */
   const ensurePlayable = async (track: Track): Promise<Track> => {
     // 30-second previews get resolved to the full song instead
     const upgradeable =
@@ -322,6 +390,20 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       track.artist !== "Неизвестный исполнитель" &&
       track.previewOnly !== false &&
       !track.noUpgrade;
+    // server-side full MP3 («Веб») wins when it is already cached; otherwise
+    // the render is queued in the background and the swap happens on the fly
+    if (upgradeable) {
+      const fullUrl = await getReadyFullUrl(track).catch(() => null);
+      if (fullUrl) {
+        return {
+          ...track,
+          streamUrl: fullUrl,
+          previewOnly: false,
+          previewFallback: track.streamUrl || undefined,
+          previewFrom: track.source,
+        };
+      }
+    }
     if (upgradeable) {
       const key = `${track.artist}|${track.title}`.toLowerCase();
       if (ytUpgradeCache.has(key)) {
@@ -410,11 +492,20 @@ export const usePlayer = create<PlayerState>()((set, get) => {
   };
 
   const startCurrent = (track: Track, seekTo = 0) => {
-    set({ current: track, progress: 0, duration: track.duration || 0, error: null });
+    set({
+      current: track,
+      progress: 0,
+      duration: track.duration || 0,
+      error: null,
+      fullPreparing: false,
+      fullReady: false,
+    });
     useLibrary.getState().registerPlay(track);
 
     // YouTube rides the IFrame player — no server extraction involved
     if (track.source === "youtube" && track.nativeId) {
+      // render a server-side MP3 copy in the background (downloads / reliability)
+      scheduleFullUpgrade(track, false);
       playViaYt(track, seekTo);
       return;
     }
@@ -461,6 +552,10 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       // skipped while the HLS manifest was parsing
       if (usePlayer.getState().current?.id !== track.id) return;
       if (playable.duration) set({ duration: playable.duration });
+      // the server-rendered full MP3 is playing — mark it (badge, downloads)
+      if (playable !== track && playable.previewOnly === false) {
+        set({ current: playable, fullReady: true });
+      }
       a.volume = get().volume;
 
       // room sync: jump to the authoritative position once metadata is ready
@@ -480,6 +575,10 @@ export const usePlayer = create<PlayerState>()((set, get) => {
         // autoplay rejection — wait for user gesture; keep track loaded
         set({ isPlaying: false });
       });
+
+      // the «Веб» pipeline: a 30-second preview keeps playing while the
+      // server renders the full MP3 — we swap in place when it is ready
+      scheduleFullUpgrade(playable, true);
     })();
   };
 
@@ -495,6 +594,8 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     shuffle: false,
     expanded: false,
     error: null,
+    fullPreparing: false,
+    fullReady: false,
     roomCode: null,
     roomOpen: false,
     roomSend: null,

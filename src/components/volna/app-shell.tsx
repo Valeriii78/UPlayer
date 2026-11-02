@@ -13,6 +13,7 @@ import { PlaylistsTab } from "@/components/volna/playlists-tab";
 import { ProfileTab } from "@/components/volna/profile-tab";
 import { MiniPlayer } from "@/components/volna/mini-player";
 import { FullPlayer } from "@/components/volna/full-player";
+import { GlobalArtistSheet } from "@/components/volna/artist-sheet";
 import { RoomScreen } from "@/components/volna/room-screen";
 import { usePlayer } from "@/lib/store/player";
 import { useLibrary } from "@/lib/store/library";
@@ -211,6 +212,8 @@ export function AppShell() {
       <MiniPlayer />
       <FullPlayer />
       <RoomScreen />
+      {/* artist card, openable from any screen (track actions, player…) */}
+      <GlobalArtistSheet />
       <TabBar active={tab} onChange={setTab} />
 
       <Toaster

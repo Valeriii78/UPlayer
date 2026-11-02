@@ -28,6 +28,8 @@ import { toast } from "sonner";
 import { Track } from "@/lib/types";
 import { usePlayer } from "@/lib/store/player";
 import { useLibrary } from "@/lib/store/library";
+import { useArtistView } from "@/lib/store/artist-view";
+import { searchDeezerArtist } from "@/lib/deezer-client";
 import { startArtistRadio, startSimilarMix } from "@/lib/mix";
 import { formatDuration } from "@/lib/format";
 import { genreLabel } from "@/lib/audius-client";
@@ -52,6 +54,8 @@ export function FullPlayer() {
   const volume = usePlayer((s) => s.volume);
   const repeat = usePlayer((s) => s.repeat);
   const shuffle = usePlayer((s) => s.shuffle);
+  const fullPreparing = usePlayer((s) => s.fullPreparing);
+  const fullReady = usePlayer((s) => s.fullReady);
   const toggle = usePlayer((s) => s.toggle);
   const next = usePlayer((s) => s.next);
   const prev = usePlayer((s) => s.prev);
@@ -129,6 +133,21 @@ export function FullPlayer() {
 
   const pct = duration > 0 ? (progress / duration) * 100 : 0;
 
+  /** Tap the artist name → the artist card (as in the original). */
+  const openArtistCard = async () => {
+    if (!current?.artist) return;
+    haptic("light");
+    const found = await searchDeezerArtist(current.artist).catch(() => null);
+    if (found) {
+      useArtistView.getState().open({
+        id: String(found.id),
+        name: found.name,
+        picture: found.picture_big || found.picture_medium || null,
+        fans: found.nb_fan ?? 0,
+      });
+    }
+  };
+
   const shareCurrent = async () => {
     if (!current) return;
     const url = current.permalink ?? (typeof window !== "undefined" ? window.location.origin : "");
@@ -157,12 +176,12 @@ export function FullPlayer() {
       const ok = await startArtistRadio(current);
       registerMix();
       if (ok) {
-        toast.success(`Радио автора: ${current.artist}`, { description: "Играем лучшие треки этого автора" });
+        toast.success(`${t("mix_radio_toast")}: ${current.artist}`, { description: t("mix_radio_desc") });
       } else {
-        toast.error("Не нашлось других треков этого автора");
+        toast.error(t("mix_radio_empty"));
       }
     } catch {
-      toast.error("Не удалось собрать радио — проверьте соединение");
+      toast.error(t("mix_fail"));
     } finally {
       setMixBusy(null);
     }
@@ -176,16 +195,14 @@ export function FullPlayer() {
       const ok = await startSimilarMix(current);
       registerMix();
       if (ok) {
-        toast.success(isRadio ? "Похожие станции добавлены" : "Похожий микс собран", {
-          description: isRadio
-            ? "Текущая станция продолжит играть, дальше — похожие"
-            : "Текущий трек продолжит играть, дальше — похожее",
+        toast.success(t("mix_similar_toast"), {
+          description: isRadio ? t("mix_similar_desc_keep") : t("mix_similar_desc_next"),
         });
       } else {
-        toast.error(isRadio ? "Не удалось найти похожие станции" : "Не удалось найти похожие треки");
+        toast.error(isRadio ? t("mix_fail_radio") : t("mix_fail_tracks"));
       }
     } catch {
-      toast.error("Не удалось собрать микс — проверьте соединение");
+      toast.error(t("mix_fail"));
     } finally {
       setMixBusy(null);
     }
@@ -278,12 +295,26 @@ export function FullPlayer() {
                   <h2 className="font-display truncate text-[21px] font-bold leading-tight text-white">
                     {current.title}
                   </h2>
-                  <p className="mt-1 truncate text-[15px] text-white/50">{current.artist}</p>
+                  <p className="mt-1 truncate text-[15px] text-white/50">
+                    <button
+                      type="button"
+                      onClick={() => void openArtistCard()}
+                      className="transition-colors hover:text-white/80"
+                    >
+                      {current.artist}
+                    </button>
+                  </p>
                   {/* honest marker: only when the 30s preview is REALLY playing
                       (full-track resolution failed for this song) */}
-                  {current.previewOnly && (
+                  {fullPreparing && (
+                    <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-violet-500/15 px-2 py-[2px] text-[10px] font-semibold uppercase tracking-wider text-violet-300">
+                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-violet-400" />
+                      {t("full_pending")}
+                    </span>
+                  )}
+                  {current.previewOnly && !fullPreparing && !fullReady && (
                     <span className="mt-1.5 inline-flex items-center rounded-full bg-white/[0.06] px-2 py-[2px] text-[10px] font-semibold uppercase tracking-wider text-white/40">
-                      превью · 30 с
+                      {t("preview_badge")}
                     </span>
                   )}
                 </div>
@@ -312,7 +343,7 @@ export function FullPlayer() {
                     <span className="relative inline-flex h-2 w-2 rounded-full bg-red-500" />
                   </span>
                   <span className="text-[12px] font-semibold uppercase tracking-[0.18em] text-white/55">
-                    Прямой эфир · без перемотки
+                    {t("live_now")}
                   </span>
                 </div>
               ) : (

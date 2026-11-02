@@ -3,10 +3,15 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-export type Lang = "ru" | "en" | "az" | "uk" | "de" | "fr" | "es" | "it" | "tr";
+export type Lang =
+  | "ru" | "en" | "az" | "uk" | "de" | "fr" | "es" | "it" | "tr"
+  | "pt" | "pl" | "id" | "nl" | "ar" | "fa" | "ja" | "ko" | "hi" | "zh";
 
 /** Every language code the UI ships a dictionary for. */
-export const LANGS: Lang[] = ["ru", "en", "az", "uk", "de", "fr", "es", "it", "tr"];
+export const LANGS: Lang[] = [
+  "ru", "en", "az", "uk", "de", "fr", "es", "it", "tr",
+  "pt", "pl", "id", "nl", "ar", "fa", "ja", "ko", "hi", "zh",
+];
 
 const LANG_SET = new Set<string>(LANGS);
 
@@ -14,12 +19,46 @@ const LANG_SET = new Set<string>(LANGS);
  *  dictionary exists (CIS region); everything else falls back to English. */
 const RU_FALLBACK = new Set(["ru", "uk", "be", "kk", "uz", "ky", "az", "hy", "ka", "tg", "tk", "mo", "ab", "os", "tt", "ba", "cv", "sah"]);
 
+/** Extra Telegram codes that map onto a shipped dictionary without an exact
+ *  match (regional variants and close relatives). */
+const LANG_ALIASES: Record<string, Lang> = {
+  ptbr: "pt",
+  "pt-br": "pt",
+  he: "ar",
+  iw: "ar",
+  ur: "fa",
+  ps: "fa",
+  ku: "fa",
+  tw: "zh",
+  zhcn: "zh",
+  "zh-hans": "zh",
+  "zh-hant": "zh",
+  yue: "zh",
+  nb: "nl",
+  nn: "nl",
+  af: "nl",
+  ms: "id",
+  jv: "id",
+  su: "id",
+  bn: "hi",
+  ta: "hi",
+  te: "hi",
+  mr: "hi",
+  ne: "hi",
+  si: "hi",
+};
+
 /** Map a raw Telegram / navigator language code ("uk-UA", "fr", "pt-BR"…)
  *  to a supported UI language. Unknown codes: CIS → ru, rest → en. */
 export function normalizeLang(raw: string | null | undefined): Lang {
   if (!raw) return "ru";
   const base = raw.toLowerCase().split("-")[0];
   if (LANG_SET.has(base)) return base as Lang;
+  // regional variants like pt-BR / zh-HANT ride the closest dictionary
+  const joined = raw.toLowerCase().replace("-", "");
+  if (LANG_SET.has(joined)) return joined as Lang;
+  const alias = LANG_ALIASES[base] ?? LANG_ALIASES[joined];
+  if (alias) return alias;
   return RU_FALLBACK.has(base) ? "ru" : "en";
 }
 
@@ -96,4 +135,14 @@ export const LANG_COUNTRY: Record<Lang, string> = {
   es: "es",
   it: "it",
   tr: "tr",
+  pt: "pt",
+  pl: "pl",
+  id: "id",
+  nl: "nl",
+  ar: "sa",
+  fa: "ir",
+  ja: "jp",
+  ko: "kr",
+  hi: "in",
+  zh: "cn",
 };

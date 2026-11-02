@@ -14,8 +14,10 @@ import {
 import { TrackRow } from "@/components/volna/track-row";
 import { Artwork } from "@/components/volna/artwork";
 import { usePlayer } from "@/lib/store/player";
+import { useArtistView } from "@/lib/store/artist-view";
 import { haptic } from "@/lib/telegram";
 import { useT } from "@/lib/i18n";
+import { resolveLang, useSettings } from "@/lib/store/settings";
 import { cn } from "@/lib/utils";
 
 /**
@@ -30,18 +32,50 @@ export interface ArtistInfo {
   fans: number;
 }
 
-function fmtFans(n: number): string {
-  if (n >= 1_000_000) {
-    const v = n / 1_000_000;
-    return `${v >= 10 ? Math.round(v) : v.toFixed(1).replace(".", ",")} млн`;
+const COMPACT_LOCALE: Record<string, string> = {
+  ru: "ru-RU",
+  en: "en-US",
+  az: "az",
+  uk: "uk-UA",
+  de: "de-DE",
+  fr: "fr-FR",
+  es: "es-ES",
+  it: "it-IT",
+  tr: "tr-TR",
+  pt: "pt-PT",
+  pl: "pl-PL",
+  id: "id-ID",
+  nl: "nl-NL",
+  ar: "ar",
+  fa: "fa",
+  ja: "ja-JP",
+  ko: "ko-KR",
+  hi: "hi-IN",
+  zh: "zh-CN",
+};
+
+/** Localised «12,5 млн» / "12.5M" / "1250万" fan counts. */
+function fmtFans(n: number, lang: string): string {
+  try {
+    const loc = COMPACT_LOCALE[lang] ?? "en-US";
+    return new Intl.NumberFormat(loc, { notation: "compact", maximumFractionDigits: 1 }).format(n);
+  } catch {
+    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+    if (n >= 1_000) return `${Math.round(n / 1000)}K`;
+    return String(n);
   }
-  if (n >= 1_000) return `${Math.round(n / 1000)} тыс.`;
-  return String(n);
 }
 
 export function openArtist(artist: ArtistInfo, onOpen: (a: ArtistInfo) => void) {
   haptic("light");
   onOpen(artist);
+}
+
+export function GlobalArtistSheet() {
+  const artist = useArtistView((s) => s.artist);
+  const open = useArtistView((s) => s.open);
+  const close = useArtistView((s) => s.close);
+  return <ArtistSheet artist={artist} onClose={close} onOpenArtist={open} />;
 }
 
 export function ArtistSheet({
@@ -54,6 +88,7 @@ export function ArtistSheet({
   onOpenArtist: (a: ArtistInfo) => void;
 }) {
   const t = useT();
+  const lang = useSettings((s) => resolveLang({ lang: s.lang, detectedLang: s.detectedLang }));
   const playTrack = usePlayer((s) => s.playTrack);
   const [data, setData] = useState<{
     key: string;
@@ -105,7 +140,7 @@ export function ArtistSheet({
           <div className="relative min-w-0 flex-1">
             <h2 className="truncate font-display text-[20px] font-bold text-white">{artist.name}</h2>
             <p className="mt-0.5 text-[13px] text-white/50">
-              {fmtFans(artist.fans)} слушателей в месяц
+              {fmtFans(artist.fans, lang)} {t("artist_listeners")}
             </p>
             <button
               type="button"
@@ -190,7 +225,9 @@ export function ArtistSheet({
                   >
                     <Artwork src={al.cover_big ?? al.cover_medium ?? null} alt="" decorative rounded="rounded-xl" className="aspect-square w-full" />
                     <p className="mt-1.5 truncate text-[12px] font-medium text-white/80">{al.title}</p>
-                    <p className="truncate text-[11px] text-white/40">{al.record_type === "single" ? "Сингл" : "Альбом"}</p>
+                    <p className="truncate text-[11px] text-white/40">
+                      {al.record_type === "single" ? t("artist_single") : t("artist_album")}
+                    </p>
                   </button>
                 ))}
               </div>

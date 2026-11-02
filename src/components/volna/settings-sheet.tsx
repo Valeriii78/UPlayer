@@ -35,8 +35,18 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
     { id: "fr", label: "FR" },
     { id: "es", label: "ES" },
     { id: "it", label: "IT" },
+    { id: "pt", label: "PT" },
+    { id: "pl", label: "PL" },
+    { id: "nl", label: "NL" },
     { id: "tr", label: "TR" },
     { id: "az", label: "AZ" },
+    { id: "id", label: "ID" },
+    { id: "ar", label: "AR" },
+    { id: "fa", label: "FA" },
+    { id: "hi", label: "HI" },
+    { id: "ja", label: "JA" },
+    { id: "ko", label: "KO" },
+    { id: "zh", label: "ZH" },
   ];
 
   const doInstall = async () => {

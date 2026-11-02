@@ -31,7 +31,12 @@ for i in $(seq 1 20); do
   sleep 0.5
 done
 
-nohup bash -c 'NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 bun .next/standalone/server.js' > prod.log 2>&1 &
+# Full-track cache must survive rebuilds: the standalone server's cwd is
+# .next/standalone (wiped on every build), so pin the audio cache + yt-dlp
+# binary to the real project root.
+mkdir -p /home/z/my-project/data/audio-cache
+
+nohup bash -c 'NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 VOLNA_AUDIO_DIR=/home/z/my-project/data/audio-cache VOLNA_YTDLP=/home/z/my-project/bin/yt-dlp bun .next/standalone/server.js' > prod.log 2>&1 &
 sleep 3
 
 echo "--- health checks ---"
