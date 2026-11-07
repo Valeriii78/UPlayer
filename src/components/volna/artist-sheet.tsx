@@ -10,6 +10,7 @@ import {
   deezerArtistAlbums,
   deezerArtistRelated,
   deezerArtistTop,
+  searchDeezer,
 } from "@/lib/deezer-client";
 import { TrackRow } from "@/components/volna/track-row";
 import { Artwork } from "@/components/volna/artwork";
@@ -113,7 +114,21 @@ export function ArtistSheet({
         deezerArtistRelated(artist.id, 8),
       ]);
       if (cancelled) return;
-      setData({ key, top, albums: al, related: rel, loading: false });
+      let topTracks = top;
+      if (topTracks.length === 0) {
+        // both api.deezer.com (Akamai) and our proxy can fail on some networks —
+        // the lyrics.ovh mirror of the Deezer search always answers, so build
+        // the top list from it, filtered to this artist
+        const byName = await searchDeezer(artist.name, 40).catch(() => []);
+        const name = artist.name.toLowerCase();
+        const exact = byName.filter((t) => t.artist.toLowerCase() === name);
+        const loose = byName.filter(
+          (t) => t.artist.toLowerCase().includes(name) || name.includes(t.artist.toLowerCase())
+        );
+        topTracks = exact.length ? exact.slice(0, 20) : loose.slice(0, 20);
+      }
+      if (cancelled) return;
+      setData({ key, top: topTracks, albums: al, related: rel, loading: false });
     })();
     return () => {
       cancelled = true;
@@ -191,13 +206,26 @@ export function ArtistSheet({
             <section className="mt-4 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-3">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <p className="truncate text-[14px] font-semibold text-white">{openAlbum.title}</p>
-                <button
-                  type="button"
-                  onClick={() => setOpenAlbum(null)}
-                  className="text-[12px] text-white/50 hover:text-white"
-                >
-                  {t("common_close")}
-                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptic("medium");
+                      if (openAlbum.tracks.length) playTrack(openAlbum.tracks[0], openAlbum.tracks);
+                    }}
+                    className="inline-flex h-7 items-center gap-1 rounded-full bg-gradient-to-r from-violet-600 to-blue-600 px-3 text-[12px] font-semibold text-white"
+                  >
+                    <Play className="h-3.5 w-3.5" fill="currentColor" />
+                    {t("artist_play_album")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOpenAlbum(null)}
+                    className="text-[12px] text-white/50 hover:text-white"
+                  >
+                    {t("common_close")}
+                  </button>
+                </div>
               </div>
               {openAlbum.tracks.map((track) => (
                 <TrackRow key={track.id} track={track} queue={openAlbum.tracks} />

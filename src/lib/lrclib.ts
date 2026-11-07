@@ -65,7 +65,22 @@ export async function fetchLyrics(
   title: string,
   durationSec?: number
 ): Promise<LrcRecord | null> {
-  const cacheKey = `${artist}|${cleanTitleKey(title)}|${Math.round(durationSec ?? 0)}`;
+  // mangled metadata (YouTube uploader channels, «(Official Video)», …) is
+  // parsed into candidate pairs; the first pair that finds lyrics wins
+  const pairs = lyricCandidates(artist, title);
+  for (const [a, t] of pairs) {
+    const rec = await fetchLyricsPair(a, t, durationSec);
+    if (rec) return rec;
+  }
+  return null;
+}
+
+async function fetchLyricsPair(
+  artist: string,
+  title: string,
+  durationSec?: number
+): Promise<LrcRecord | null> {
+  const cacheKey = `${artist}|${title}|${Math.round(durationSec ?? 0)}`;
 
   const directP: Promise<LrcRecord | null> =
     Date.now() >= directSkipUntil
@@ -141,9 +156,56 @@ async function serverLyrics(
 
 function cleanTitleKey(title: string): string {
   return title
-    .replace(/\s*[([](official|audio|video|lyric[s]?|remaster[^)\]]*)[)\]]/gi, "")
+    .replace(/\s*[([](official|audio|video|lyric[s]?|remaster[^)\]]*|премьера[^)\]]*|клип|песн[иья][^)\]]*|visualizer|premiere|hd|4k|mv)[)\]]/gi, "")
+    .replace(/\s*\|\s*(official|full|hd|4k).*$/i, "")
     .replace(/\s*[-–—]\s*[^(\[]*mix.*$/i, "")
+    .replace(/\s*[-–—]?\s*(feat|ft)\.?\s+[^)\]]*$/i, "")
     .trim();
+}
+
+/** Channel-shaped performers never match a lyrics DB on their own. */
+function cleanArtistKey(artist: string): string {
+  return artist
+    .replace(/\s*[-–—]\s*topic\s*$/i, "")
+    .replace(/\s*[([]?(feat|ft)\.?\s+[^)\]]*[)\]]?$/i, "")
+    .replace(/^["'«»]+|["'«»]+$/g, "")
+    .trim();
+}
+
+/**
+ * Candidate (artist, title) pairs for lyrics lookup, best first.
+ * YouTube/SoundCloud rows carry the uploader channel as the artist and an
+ * «Artist - Title (Official Video)» title; LRCLIB is keyed by the real
+ * performer + clean song name, so parse the pair out of the title first.
+ * The original pair stays as a fallback — a wrong split just finds nothing
+ * and the loop moves on.
+ */
+export function lyricCandidates(rawArtist: string, rawTitle: string): Array<[string, string]> {
+  const artist = cleanArtistKey((rawArtist ?? "").trim());
+  const title = cleanTitleKey((rawTitle ?? "").trim());
+  const out: Array<[string, string]> = [];
+
+  const channelish =
+    !artist ||
+    /\s*-\s*topic\s*$/i.test(rawArtist ?? "") ||
+    /vevo|official|records|\btv\b|channel/i.test(artist);
+  const m = title.match(/^(.{2,80}?)\s+[-–—]\s+(.+)$/);
+  if (m) {
+    const left = cleanTitleKey(m[1]);
+    const right = cleanTitleKey(m[2]);
+    if (left && right && (channelish || left.toLowerCase() !== artist.toLowerCase())) {
+      out.push([left, right]);
+    }
+  }
+  if (artist && title) out.push([artist, title]);
+  // dedupe exact pairs, keep order
+  const seen = new Set<string>();
+  return out.filter(([a, t]) => {
+    const k = `${a.toLowerCase()}|${t.toLowerCase()}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
 }
 
 async function directLrclib(
@@ -151,7 +213,7 @@ async function directLrclib(
   title: string,
   durationSec?: number
 ): Promise<LrcRecord | null> {
-  const cleanTitle = cleanTitleKey(title);
+  const cleanTitle = title; // already normalized by the caller
   const key = `${artist}|${cleanTitle}|${Math.round(durationSec ?? 0)}`;
   if (cache.has(key)) return cache.get(key) ?? null;
 

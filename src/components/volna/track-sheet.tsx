@@ -59,7 +59,9 @@ export function TrackSheet({ track, queue, open, onClose }: { track: Track; queu
   const canDownload =
     (Boolean(downloadUrl) || fullTrackEligible(track) || (needsCopySearch && Boolean(track.title))) &&
     track.source !== "radio";
-  const artistRadioOk = track.source !== "radio" && track.source !== "deezer";
+  // artist radio works for every catalog now — including Deezer (its previews
+  // are upgraded to full tracks by the player)
+  const artistRadioOk = track.source !== "radio";
 
   const act = (fn: () => void) => () => {
     haptic("light");

@@ -135,7 +135,17 @@ function TrackRowImpl({ track, queue, rank, highlight = false, onRemove }: Track
         {(track.source !== "audius" || track.previewOnly) && (
           <div className="mt-1 flex flex-wrap items-center gap-1">
             {track.source !== "audius" && (() => {
-              const badge = SOURCE_BADGES[track.source];
+              // persisted library data can carry source values from older
+              // builds ("web", …) that are not in SOURCE_BADGES — never crash,
+              // fall back to the generic label instead
+              const known = SOURCE_BADGES[track.source as keyof typeof SOURCE_BADGES];
+              const badge =
+                known ??
+                {
+                  icon: AudioLines,
+                  label:
+                    (SOURCE_LABELS as Record<string, string>)[track.source] ?? track.source,
+                };
               return (
                 <span className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-1.5 py-[1px] text-[9.5px] font-semibold uppercase tracking-wider text-white/40">
                   <badge.icon className="h-2.5 w-2.5" />

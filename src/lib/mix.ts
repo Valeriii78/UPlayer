@@ -8,7 +8,7 @@ import {
   scUserTracks,
   searchSoundCloud,
 } from "@/lib/soundcloud-client";
-import { deezerArtistRadio, deezerArtistTop } from "@/lib/deezer-client";
+import { deezerArtistRadio, deezerArtistTop, searchDeezer } from "@/lib/deezer-client";
 import { searchYoutube } from "@/lib/youtube-client";
 import { usePlayer } from "@/lib/store/player";
 
@@ -41,11 +41,25 @@ function dedupe(pool: Track[], excludeIds: Set<string>): Track[] {
 export async function startArtistRadio(seed: Track): Promise<boolean> {
   // radio stations have no "artist catalog" — the UI hides the pill for them
   if (seed.source === "radio") return false;
-  if (seed.source === "deezer") return false; // previews only — radio builds on full tracks
 
   let pool: Track[] = [];
 
-  if (seed.source === "archive" && seed.artist && seed.artist !== "Неизвестный исполнитель") {
+  if (seed.source === "deezer" && seed.artistId) {
+    // Deezer artist catalog: flow → top → name search. The 30-second previews
+    // are upgraded to full tracks by the player, so they are fine here.
+    pool = await deezerArtistRadio(seed.artistId, 40).catch(() => []);
+    if (pool.length === 0) {
+      pool = await deezerArtistTop(seed.artistId, 40).catch(() => []);
+    }
+    if (pool.length === 0 && seed.artist) {
+      pool = await searchDeezer(seed.artist, 40).catch(() => []);
+    }
+  } else if (seed.source === "deezer" && seed.artist) {
+    // no artistId on the seed — find the artist by name
+    const byName = await searchDeezer(seed.artist, 40).catch(() => []);
+    pool = byName.filter((t) => t.artist.toLowerCase() === seed.artist.toLowerCase());
+    if (pool.length === 0) pool = byName;
+  } else if (seed.source === "archive" && seed.artist && seed.artist !== "Неизвестный исполнитель") {
     pool = await searchArchiveByCreator(seed.artist, 40).catch(() => []);
   } else if (seed.source === "jamendo" && seed.artistId) {
     pool = await jamendoArtistTracks(seed.artistId, 40).catch(() => []);
