@@ -80,7 +80,10 @@ export function FullPlayer() {
   const registerMix = useLibrary((s) => s.registerMix);
 
   const isRadio = current?.source === "radio";
-  const hasAuthorRadio = !isRadio && current?.source !== "deezer";
+  // author radio works for EVERY music source now — the mix pipeline has a
+  // Deezer branch plus the unified multi-source catalog fallback, so Deezer
+  // seeds get their radio too (the pill used to be hidden for them)
+  const hasAuthorRadio = !isRadio;
 
   // offline save availability: direct-URL sources only (no HLS, no iframe)
   const offlineCapable = Boolean(

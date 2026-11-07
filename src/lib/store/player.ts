@@ -511,7 +511,10 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     void (async () => {
       try {
         const { findArtistTracks } = await import("@/lib/artist-tracks");
-        const pool = await findArtistTracks(name, 30);
+        const pool = await findArtistTracks(name, {
+          limit: 30,
+          preferredSource: track.source,
+        });
         const st = usePlayer.getState();
         // the user moved on or the room took over while we were searching
         if (st.current?.id !== track.id || st.roomSend) return;

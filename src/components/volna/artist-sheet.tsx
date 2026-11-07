@@ -10,11 +10,10 @@ import {
   deezerArtistAlbums,
   deezerArtistRelated,
   deezerArtistTop,
-  searchDeezer,
   searchDeezerArtist,
 } from "@/lib/deezer-client";
 import { httpsify } from "@/lib/deezer-suggest";
-import { findArtistTracks } from "@/lib/artist-tracks";
+import { findArtistTracks, mergeArtistCatalog } from "@/lib/artist-tracks";
 import { TrackRow } from "@/components/volna/track-row";
 import { Artwork } from "@/components/volna/artwork";
 import { usePlayer } from "@/lib/store/player";
@@ -26,10 +25,9 @@ import { cn } from "@/lib/utils";
 
 /**
  * Artist page, as in the original: photo + listeners count, «Слушать»
- * (popular tracks), albums & singles, similar artists. Data: Deezer, with a
- * name-based multi-source fallback (YouTube, Audius, …) so the card NEVER
- * dead-ends with «треки не найдены» just because api.deezer.com is
- * unreachable on the user's network.
+ * (popular tracks), albums & singles, similar artists. The track list is the
+ * UNIFIED artist catalog — the same one the in-player «Автор» radio uses —
+ * so both entry points always show the same artist playlist.
  */
 
 export interface ArtistInfo {
@@ -136,8 +134,9 @@ export function ArtistSheet({
       let top: Track[] = [];
       let al: DeezerAlbum[] = [];
       let rel: DeezerRelatedArtist[] = [];
+      let topById: Track[] = [];
       if (id) {
-        [top, al, rel] = await Promise.all([
+        [topById, al, rel] = await Promise.all([
           deezerArtistTop(id, 20).catch(() => []),
           deezerArtistAlbums(id, 12),
           deezerArtistRelated(id, 8),
@@ -145,26 +144,17 @@ export function ArtistSheet({
       }
       if (cancelled) return;
 
-      if (top.length === 0) {
-        // both api.deezer.com (Akamai) and our proxy can fail on some networks —
-        // the lyrics.ovh mirror of the Deezer search always answers, so build
-        // the top list from it, filtered to this artist
-        const byName = await searchDeezer(artist.name, 40).catch(() => []);
-        const name = artist.name.toLowerCase();
-        const exact = byName.filter((t) => t.artist.toLowerCase() === name);
-        const loose = byName.filter(
-          (t) => t.artist.toLowerCase().includes(name) || name.includes(t.artist.toLowerCase())
-        );
-        top = exact.length ? exact.slice(0, 20) : loose.slice(0, 20);
-      }
+      // unified catalog across ALL sources (Deezer mirror, YouTube, Audius,
+      // SoundCloud, Jamendo, Archive), deduplicated across sources — the same
+      // list the «Автор» radio builds. Deezer's own top (by artist id) leads
+      // the list when it is available, exactly like in the original.
+      const unified = await findArtistTracks(artist.name, {
+        limit: 40,
+        preferredSource: "deezer",
+      }).catch(() => [] as Track[]);
       if (cancelled) return;
+      top = mergeArtistCatalog(topById, unified).slice(0, 30);
 
-      if (top.length === 0) {
-        // final fallback: the same multi-source pipeline as the main search
-        // (YouTube, Audius, SoundCloud, …) filtered by the artist name —
-        // works even when every Deezer path is unreachable
-        top = await findArtistTracks(artist.name, 20).catch(() => []);
-      }
       if (cancelled) return;
       setData({ key, top, albums: al, related: rel, picture, fans, loading: false });
     })();

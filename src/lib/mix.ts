@@ -10,7 +10,7 @@ import {
 } from "@/lib/soundcloud-client";
 import { deezerArtistRadio, deezerArtistTop, searchDeezer } from "@/lib/deezer-client";
 import { searchYoutube } from "@/lib/youtube-client";
-import { artistMatches, findArtistTracks } from "@/lib/artist-tracks";
+import { artistMatches, findArtistTracks, mergeArtistCatalog } from "@/lib/artist-tracks";
 import { usePlayer } from "@/lib/store/player";
 
 /**
@@ -46,15 +46,19 @@ function usableArtist(artist: string | null): string | null {
 }
 
 /**
- * Last-resort catalog for ANY source: search by artist name across all live
- * sources (YouTube, Audius, …). Fixes «треки исполнителя не найдены» when the
- * source-specific catalog is empty or unreachable (Deezer behind Akamai, a
- * one-video uploader channel, and so on).
+ * Unified catalog for ANY source: search by artist name across all live
+ * sources (YouTube, Audius, SoundCloud, Jamendo, Archive, Deezer). Fixes
+ * «треки исполнителя не найдены» when the source-specific catalog is empty or
+ * unreachable (Deezer behind Akamai, a one-video uploader channel, and so on).
  */
-async function fallbackByName(artist: string | null, excludeIds: Set<string>): Promise<Track[]> {
+async function fallbackByName(
+  artist: string | null,
+  excludeIds: Set<string>,
+  preferredSource?: string
+): Promise<Track[]> {
   const name = usableArtist(artist);
   if (!name) return [];
-  const pool = await findArtistTracks(name, 40).catch(() => [] as Track[]);
+  const pool = await findArtistTracks(name, { limit: 40, preferredSource }).catch(() => [] as Track[]);
   return dedupe(pool, excludeIds);
 }
 
@@ -107,11 +111,15 @@ export async function startArtistRadio(seed: Track): Promise<boolean> {
     pool = await fetchArtistTracks(seed.artistId, 40).catch(() => []);
   }
 
-  // universal name-based fallback: whatever the source, the artist almost
-  // certainly has more songs searchable by name
-  if (pool.length === 0) {
-    pool = await fallbackByName(seed.artist, new Set([seed.id]));
-  }
+  // ALWAYS merge the unified multi-source catalog in (not only when the
+  // source-specific pool is empty): the «Автор» radio and the artist card
+  // must show the same artist playlist, assembled from every source,
+  // deduplicated across sources. The seed's own source answers first.
+  const unified = await fallbackByName(seed.artist, new Set([seed.id]), seed.source);
+  pool = mergeArtistCatalog(
+    pool.filter((t) => t.id !== seed.id),
+    unified
+  );
 
   pool = dedupe(pool, new Set([seed.id]));
   // top of the radio: the seed itself, then everything by the artist
@@ -188,10 +196,9 @@ export async function startSimilarMix(seed: Track): Promise<boolean> {
     pool = dedupe(await fetchSimilarCandidates(seed, 40).catch(() => []), new Set([seed.id]));
   }
 
-  // universal name-based fallback — same promise as the artist radio: a real
-  // artist always has more songs, we just have to search by name
+  // universal name-based fallback — same unified catalog as the artist radio
   if (pool.length === 0 && seed.source !== "radio") {
-    pool = await fallbackByName(seed.artist, new Set([seed.id]));
+    pool = await fallbackByName(seed.artist, new Set([seed.id]), seed.source);
   }
 
   if (pool.length === 0) return false;
