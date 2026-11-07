@@ -11,7 +11,10 @@ import {
   deezerArtistRelated,
   deezerArtistTop,
   searchDeezer,
+  searchDeezerArtist,
 } from "@/lib/deezer-client";
+import { httpsify } from "@/lib/deezer-suggest";
+import { findArtistTracks } from "@/lib/artist-tracks";
 import { TrackRow } from "@/components/volna/track-row";
 import { Artwork } from "@/components/volna/artwork";
 import { usePlayer } from "@/lib/store/player";
@@ -23,7 +26,10 @@ import { cn } from "@/lib/utils";
 
 /**
  * Artist page, as in the original: photo + listeners count, «Слушать»
- * (popular tracks), albums & singles, similar artists. Data: Deezer.
+ * (popular tracks), albums & singles, similar artists. Data: Deezer, with a
+ * name-based multi-source fallback (YouTube, Audius, …) so the card NEVER
+ * dead-ends with «треки не найдены» just because api.deezer.com is
+ * unreachable on the user's network.
  */
 
 export interface ArtistInfo {
@@ -96,26 +102,50 @@ export function ArtistSheet({
     top: Track[];
     albums: DeezerAlbum[];
     related: DeezerRelatedArtist[];
+    picture: string | null;
+    fans: number;
     loading: boolean;
   } | null>(null);
   const [openAlbumRaw, setOpenAlbum] = useState<{ artistId: string; id: string; title: string; tracks: Track[] } | null>(null);
 
-  const reqKey = artist ? artist.id : "";
+  // keyed by NAME: the card may open without a Deezer id (name-only) and
+  // resolve the id (photo/fans) while the tracks load
+  const reqKey = artist ? artist.name : "";
   const fresh = data?.key === reqKey && reqKey !== "";
 
   useEffect(() => {
     if (!artist) return;
-    const key = artist.id;
+    const key = artist.name;
     let cancelled = false;
     void (async () => {
-      const [top, al, rel] = await Promise.all([
-        deezerArtistTop(artist.id, 20).catch(() => []),
-        deezerArtistAlbums(artist.id, 12),
-        deezerArtistRelated(artist.id, 8),
-      ]);
+      let id = artist.id;
+      let picture = artist.picture;
+      let fans = artist.fans;
+
+      // opened name-only (artist card from the player / track actions):
+      // resolve the Deezer profile for photo + fans, best effort
+      if (!id) {
+        const found = await searchDeezerArtist(artist.name).catch(() => null);
+        if (found?.name) {
+          id = found.id ? String(found.id) : "";
+          picture = picture || httpsify(found.picture_big) || httpsify(found.picture_medium) || null;
+          fans = fans || found.nb_fan || 0;
+        }
+      }
+
+      let top: Track[] = [];
+      let al: DeezerAlbum[] = [];
+      let rel: DeezerRelatedArtist[] = [];
+      if (id) {
+        [top, al, rel] = await Promise.all([
+          deezerArtistTop(id, 20).catch(() => []),
+          deezerArtistAlbums(id, 12),
+          deezerArtistRelated(id, 8),
+        ]);
+      }
       if (cancelled) return;
-      let topTracks = top;
-      if (topTracks.length === 0) {
+
+      if (top.length === 0) {
         // both api.deezer.com (Akamai) and our proxy can fail on some networks —
         // the lyrics.ovh mirror of the Deezer search always answers, so build
         // the top list from it, filtered to this artist
@@ -125,20 +155,30 @@ export function ArtistSheet({
         const loose = byName.filter(
           (t) => t.artist.toLowerCase().includes(name) || name.includes(t.artist.toLowerCase())
         );
-        topTracks = exact.length ? exact.slice(0, 20) : loose.slice(0, 20);
+        top = exact.length ? exact.slice(0, 20) : loose.slice(0, 20);
       }
       if (cancelled) return;
-      setData({ key, top: topTracks, albums: al, related: rel, loading: false });
+
+      if (top.length === 0) {
+        // final fallback: the same multi-source pipeline as the main search
+        // (YouTube, Audius, SoundCloud, …) filtered by the artist name —
+        // works even when every Deezer path is unreachable
+        top = await findArtistTracks(artist.name, 20).catch(() => []);
+      }
+      if (cancelled) return;
+      setData({ key, top, albums: al, related: rel, picture, fans, loading: false });
     })();
     return () => {
       cancelled = true;
     };
   }, [artist]);
 
-  const openAlbum = openAlbumRaw && openAlbumRaw.artistId === artist?.id ? openAlbumRaw : null;
+  const openAlbum = openAlbumRaw && openAlbumRaw.artistId === artist?.name ? openAlbumRaw : null;
   const top = fresh ? data?.top ?? [] : [];
   const albums = fresh ? data?.albums ?? [] : [];
   const related = fresh ? data?.related ?? [] : [];
+  const shownPicture = fresh ? data?.picture ?? artist?.picture ?? null : artist?.picture ?? null;
+  const shownFans = fresh ? data?.fans ?? artist?.fans ?? 0 : artist?.fans ?? 0;
   const loading = !fresh;
 
 
@@ -151,12 +191,14 @@ export function ArtistSheet({
       <div className="relative z-10 flex max-h-[88dvh] w-full max-w-[520px] flex-col overflow-hidden rounded-t-[24px] border-t border-white/[0.08] bg-[var(--surface-2,#17171d)]">
         <div className="relative flex items-center gap-4 overflow-hidden p-5">
           <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-violet-600/25 to-transparent" />
-          <Artwork src={artist.picture} alt="" decorative rounded="rounded-2xl" className="relative h-20 w-20 shrink-0" />
+          <Artwork src={shownPicture} alt="" decorative rounded="rounded-2xl" className="relative h-20 w-20 shrink-0" />
           <div className="relative min-w-0 flex-1">
             <h2 className="truncate font-display text-[20px] font-bold text-white">{artist.name}</h2>
-            <p className="mt-0.5 text-[13px] text-white/50">
-              {fmtFans(artist.fans, lang)} {t("artist_listeners")}
-            </p>
+            {shownFans > 0 && (
+              <p className="mt-0.5 text-[13px] text-white/50">
+                {fmtFans(shownFans, lang)} {t("artist_listeners")}
+              </p>
+            )}
             <button
               type="button"
               disabled={loading || top.length === 0}
@@ -246,7 +288,7 @@ export function ArtistSheet({
                     onClick={() => {
                       haptic("light");
                       void deezerAlbumTracks(String(al.id)).then((tracks) => {
-                        if (tracks.length && artist) setOpenAlbum({ artistId: artist.id, id: String(al.id), title: al.title, tracks });
+                        if (tracks.length && artist) setOpenAlbum({ artistId: artist.name, id: String(al.id), title: al.title, tracks });
                       });
                     }}
                     className="w-[104px] shrink-0 text-left"

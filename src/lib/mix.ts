@@ -10,6 +10,7 @@ import {
 } from "@/lib/soundcloud-client";
 import { deezerArtistRadio, deezerArtistTop, searchDeezer } from "@/lib/deezer-client";
 import { searchYoutube } from "@/lib/youtube-client";
+import { artistMatches, findArtistTracks } from "@/lib/artist-tracks";
 import { usePlayer } from "@/lib/store/player";
 
 /**
@@ -35,6 +36,26 @@ function dedupe(pool: Track[], excludeIds: Set<string>): Track[] {
     out.push(t);
   }
   return out;
+}
+
+/** An artist name we can actually search by. */
+function usableArtist(artist: string | null): string | null {
+  if (!artist) return null;
+  if (artist === "YouTube" || artist === "Неизвестный исполнитель" || artist === "Unknown") return null;
+  return artist;
+}
+
+/**
+ * Last-resort catalog for ANY source: search by artist name across all live
+ * sources (YouTube, Audius, …). Fixes «треки исполнителя не найдены» when the
+ * source-specific catalog is empty or unreachable (Deezer behind Akamai, a
+ * one-video uploader channel, and so on).
+ */
+async function fallbackByName(artist: string | null, excludeIds: Set<string>): Promise<Track[]> {
+  const name = usableArtist(artist);
+  if (!name) return [];
+  const pool = await findArtistTracks(name, 40).catch(() => [] as Track[]);
+  return dedupe(pool, excludeIds);
 }
 
 /** Radio of the artist behind the seed track. Returns false when nothing was found. */
@@ -72,13 +93,24 @@ export async function startArtistRadio(seed: Track): Promise<boolean> {
       pool = byName.filter((t) => t.artist.toLowerCase().includes(seed.artist.toLowerCase()));
     }
   } else if (seed.source === "youtube") {
-    if (seed.artist && seed.artist !== "YouTube") {
-      const byName = await searchYoutube(seed.artist, 30).catch(() => []);
-      const uploader = seed.artistId;
-      pool = uploader ? byName.filter((t) => t.artistId === uploader) : byName;
-    }
+    // artist on YouTube tracks is parsed from the title, while artistId is the
+    // uploader channel URL — filter by BOTH, but never require the uploader:
+    // a song uploaded by a one-video channel used to zero out the whole radio
+    const byName = seed.artist ? await searchYoutube(seed.artist, 30).catch(() => []) : [];
+    const uploader = seed.artistId;
+    const sameUploader = uploader ? byName.filter((t) => t.artistId === uploader) : [];
+    const sameArtist = seed.artist
+      ? byName.filter((t) => t.artistId !== uploader && artistMatches(t.artist, seed.artist))
+      : [];
+    pool = [...sameUploader, ...sameArtist];
   } else if (seed.source === "audius" && seed.artistId) {
     pool = await fetchArtistTracks(seed.artistId, 40).catch(() => []);
+  }
+
+  // universal name-based fallback: whatever the source, the artist almost
+  // certainly has more songs searchable by name
+  if (pool.length === 0) {
+    pool = await fallbackByName(seed.artist, new Set([seed.id]));
   }
 
   pool = dedupe(pool, new Set([seed.id]));
@@ -154,6 +186,12 @@ export async function startSimilarMix(seed: Track): Promise<boolean> {
     }
   } else {
     pool = dedupe(await fetchSimilarCandidates(seed, 40).catch(() => []), new Set([seed.id]));
+  }
+
+  // universal name-based fallback — same promise as the artist radio: a real
+  // artist always has more songs, we just have to search by name
+  if (pool.length === 0 && seed.source !== "radio") {
+    pool = await fallbackByName(seed.artist, new Set([seed.id]));
   }
 
   if (pool.length === 0) return false;

@@ -491,6 +491,41 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     })();
   };
 
+  /**
+   * Queue auto-extension: when the playing track is the LAST one in the queue
+   * (or the queue is just this single track), quietly fetch more songs by the
+   * same artist in the background and append them. Without this, a one-track
+   * queue ended organically → «loop the queue» replayed the SAME song forever,
+   * which users read as «композиции на повторе, а не следующая».
+   */
+  let extendingFor: string | null = null;
+  const autoExtendQueue = (track: Track) => {
+    const s = get();
+    // rooms manage their own queue; radio stations have no artist catalog
+    if (s.roomSend || track.source === "radio") return;
+    const name = track.artist;
+    if (!name || name === "YouTube" || name === "Неизвестный исполнитель") return;
+    const isLast = s.queue.length <= 1 || s.index >= s.queue.length - 1;
+    if (!isLast || extendingFor === track.id) return;
+    extendingFor = track.id;
+    void (async () => {
+      try {
+        const { findArtistTracks } = await import("@/lib/artist-tracks");
+        const pool = await findArtistTracks(name, 30);
+        const st = usePlayer.getState();
+        // the user moved on or the room took over while we were searching
+        if (st.current?.id !== track.id || st.roomSend) return;
+        const queued = new Set(st.queue.map((t) => t.id));
+        const fresh = pool.filter((t) => t.id !== track.id && !queued.has(t.id));
+        if (fresh.length) st.extendQueueAfterCurrent(fresh);
+      } catch {
+        // best-effort: the queue just stays short
+      } finally {
+        if (extendingFor === track.id) extendingFor = null;
+      }
+    })();
+  };
+
   const startCurrent = (track: Track, seekTo = 0) => {
     set({
       current: track,
@@ -501,6 +536,8 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       fullReady: false,
     });
     useLibrary.getState().registerPlay(track);
+    // keep the queue alive: never dead-end on the last/only track
+    autoExtendQueue(track);
 
     // YouTube rides the IFrame player — no server extraction involved
     if (track.source === "youtube" && track.nativeId) {
@@ -720,10 +757,30 @@ export const usePlayer = create<PlayerState>()((set, get) => {
 
       const nextIndex = s.index + 1;
       if (nextIndex >= s.queue.length) {
-        // loop the queue when it ends organically
         const t = s.queue[0];
+        if (!t) return;
+        if (auto && s.current && t.id === s.current.id) {
+          // the queue holds ONLY the playing track — give the background
+          // auto-extension a moment to append the artist's other songs
+          // instead of silently replaying the same one («на повторе»)
+          setTimeout(() => {
+            const s2 = get();
+            if (s2.current?.id !== t.id || s2.roomSend) return;
+            const nxt = s2.queue[s2.index + 1];
+            if (nxt && nxt.id !== t.id) {
+              set({ index: s2.index + 1 });
+              startCurrent(nxt);
+            } else {
+              // still nothing new — replay; startCurrent re-triggers the extension
+              set({ index: 0 });
+              startCurrent(t);
+            }
+          }, 1500);
+          return;
+        }
+        // loop the queue when it ends organically
         set({ index: 0 });
-        if (t) startCurrent(t);
+        startCurrent(t);
         return;
       }
       const t = s.queue[nextIndex];

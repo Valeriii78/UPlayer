@@ -29,7 +29,6 @@ import { Track } from "@/lib/types";
 import { usePlayer } from "@/lib/store/player";
 import { useLibrary } from "@/lib/store/library";
 import { useArtistView } from "@/lib/store/artist-view";
-import { searchDeezerArtist } from "@/lib/deezer-client";
 import { startArtistRadio, startSimilarMix } from "@/lib/mix";
 import { formatDuration } from "@/lib/format";
 import { genreLabel } from "@/lib/audius-client";
@@ -133,19 +132,20 @@ export function FullPlayer() {
 
   const pct = duration > 0 ? (progress / duration) * 100 : 0;
 
-  /** Tap the artist name → the artist card (as in the original). */
-  const openArtistCard = async () => {
+  /** Tap the artist name → the artist card (as in the original). Opens
+   *  INSTANTLY by name — the sheet itself resolves the Deezer profile (photo,
+   *  fans) and falls back to name-based search when Deezer is unreachable,
+   *  so the card never fails with «Исполнитель не найден». */
+  const openArtistCard = () => {
     if (!current?.artist) return;
     haptic("light");
-    const found = await searchDeezerArtist(current.artist).catch(() => null);
-    if (found) {
-      useArtistView.getState().open({
-        id: String(found.id),
-        name: found.name,
-        picture: found.picture_big || found.picture_medium || null,
-        fans: found.nb_fan ?? 0,
-      });
-    }
+    useArtistView.getState().open({
+      // a Deezer track carries the numeric artist id — pass it straight away
+      id: current.source === "deezer" ? current.artistId || "" : "",
+      name: current.artist,
+      picture: current.source === "deezer" ? current.artworkLarge || null : null,
+      fans: 0,
+    });
   };
 
   const shareCurrent = async () => {

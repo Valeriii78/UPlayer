@@ -1,0 +1,875 @@
+     1→"use client";
+     2→
+     3→import { create } from "zustand";
+     4→import { Track } from "@/lib/types";
+     5→import { fetchTrending, searchTracks } from "@/lib/audius-client";
+     6→import { resolveArchivePlayback } from "@/lib/archive-client";
+     7→import { YtController, getYtController } from "@/lib/yt-embed";
+     8→import { useLibrary } from "@/lib/store/library";
+     9→import { useSettings } from "@/lib/store/settings";
+    10→import { RoomAction } from "@/lib/room-protocol";
+    11→import { haptic } from "@/lib/telegram";
+    12→import {
+    13→  audioUrlOf,
+    14→  fullTrackEligible,
+    15→  getReadyFullUrl,
+    16→  pollFullTrack,
+    17→  prepareFullTrack,
+    18→} from "@/lib/fulltrack";
+    19→
+    20→/**
+    21→ * Global audio player built on two interchangeable backends:
+    22→ *  - a single HTMLAudioElement singleton (direct URLs, HLS via hls.js);
+    23→ *  - the official YouTube IFrame player (hidden) for source: "youtube" —
+    24→ *    the same approach the original app uses («встроенный плеер»), it works
+    25→ *    in any browser/webview without server-side audio extraction.
+    26→ * Handles queue, repeat, shuffle, seeking and error recovery.
+    27→ * Archive tracks resolve their direct MP3 URL lazily right before playback.
+    28→ */
+    29→interface PlayerState {
+    30→  current: Track | null;
+    31→  queue: Track[];
+    32→  index: number;
+    33→  isPlaying: boolean;
+    34→  progress: number;
+    35→  duration: number;
+    36→  volume: number;
+    37→  repeat: boolean;
+    38→  shuffle: boolean;
+    39→  expanded: boolean;
+    40→  error: string | null;
+    41→  /** server-side full-track render (yt-dlp) is being prepared for the current track */
+    42→  fullPreparing: boolean;
+    43→  /** the server-side full file is cached — playback already uses it / download can */
+    44→  fullReady: boolean;
+    45→
+    46→  // listen-together room mode: controls are routed to the room instead of the local queue
+    47→  roomCode: string | null;
+    48→  roomOpen: boolean;
+    49→  roomSend: ((action: RoomAction) => void) | null;
+    50→  // sleep timer (stop playback) / delayed start (begin playback)
+    51→  sleepStopAt: number | null;
+    52→  sleepStartAt: number | null;
+    53→
+    54→  playTrack: (track: Track, queue?: Track[]) => void;
+    55→  playQueueAt: (queue: Track[], index: number) => void;
+    56→  /** room snapshot arrived: play the authoritative track at the given position */
+    57→  playRoomTrack: (track: Track, position: number, queue: Track[], index: number) => void;
+    58→  /** replace everything after the current track with a new mix (current keeps playing) */
+    59→  extendQueueAfterCurrent: (pool: Track[]) => void;
+    60→  /** drag-and-drop reorder by track ids; current track keeps playing */
+    61→  reorderQueue: (ids: string[]) => void;
+    62→  /** drop one track from the queue (the playing track is protected) */
+    63→  removeFromQueue: (id: string) => void;
+    64→  toggle: () => void;
+    65→  next: (auto?: boolean) => void;
+    66→  prev: () => void;
+    67→  seek: (seconds: number) => void;
+    68→  setVolume: (v: number) => void;
+    69→  toggleRepeat: () => void;
+    70→  toggleShuffle: () => void;
+    71→  setExpanded: (open: boolean) => void;
+    72→  setProgress: (seconds: number) => void;
+    73→  setDuration: (seconds: number) => void;
+    74→  setPlaying: (playing: boolean) => void;
+    75→  setError: (message: string | null) => void;
+    76→  setRoomControl: (code: string | null, send: ((action: RoomAction) => void) | null) => void;
+    77→  setRoomOpen: (open: boolean) => void;
+    78→  setSleepStop: (minutes: number | null) => void;
+    79→  setSleepStart: (minutes: number | null) => void;
+    80→  /** delayed start at an exact wall-clock moment (alarm HH:MM) */
+    81→  setSleepStartAt: (ts: number | null) => void;
+    82→  /** sleep timer: pause BOTH backends (YouTube iframe + HTML audio) */
+    83→  pauseForTimer: () => void;
+    84→  /** alarm/delayed start: resume current, restart the queue, or boot a fallback mix */
+    85→  startForTimer: () => void;
+    86→}
+    87→
+    88→// ---------------------------------------------------------------------------
+    89→// Audio engine singleton (client only)
+    90→// ---------------------------------------------------------------------------
+    91→type Listener = () => void;
+    92→
+    93→let audio: HTMLAudioElement | null = null;
+    94→let engineBound = false;
+    95→const pending: Array<(a: HTMLAudioElement) => void> = [];
+    96→const notify: Listener[] = [];
+    97→
+    98→// --- HLS (SoundCloud) ------------------------------------------------------
+    99→interface HlsLike {
+   100→  destroy: () => void;
+   101→}
+   102→let hlsInstance: HlsLike | null = null;
+   103→
+   104→function destroyHls(): void {
+   105→  if (hlsInstance) {
+   106→    try {
+   107→      hlsInstance.destroy();
+   108→    } catch {
+   109→      // already destroyed
+   110→    }
+   111→    hlsInstance = null;
+   112→  }
+   113→}
+   114→
+   115→/**
+   116→ * Load a track URL into the audio element.
+   117→ * Regular sources get a plain `src`; SoundCloud playlists are fed through
+   118→ * hls.js (lazy chunk import, only downloaded on the first SC track).
+   119→ */
+   120→async function loadIntoAudio(a: HTMLAudioElement, track: Track, url: string): Promise<void> {
+   121→  destroyHls();
+   122→
+   123→  const needsHls = track.source === "soundcloud";
+   124→  if (!needsHls) {
+   125→    a.src = url;
+   126→    return;
+   127→  }
+   128→
+   129→  // Safari / iOS play m3u8 natively
+   130→  if (a.canPlayType("application/vnd.apple.mpegurl")) {
+   131→    a.src = url;
+   132→    return;
+   133→  }
+   134→
+   135→  // detach any plain source before MSE takes over
+   136→  a.removeAttribute("src");
+   137→  a.load();
+   138→
+   139→  const mod = await import("hls.js");
+   140→  const Hls = mod.default;
+   141→  if (!Hls.isSupported()) {
+   142→    // last-ditch: let the browser try whatever it can
+   143→    a.src = url;
+   144→    return;
+   145→  }
+   146→
+   147→  const inst = new Hls({ enableWorker: true, maxBufferLength: 30 });
+   148→  hlsInstance = inst;
+   149→  inst.attachMedia(a);
+   150→  inst.loadSource(url);
+   151→
+   152→  await new Promise<void>((resolve) => {
+   153→    let settled = false;
+   154→    const finish = () => {
+   155→      if (!settled) {
+   156→        settled = true;
+   157→        resolve();
+   158→      }
+   159→    };
+   160→    inst.on(Hls.Events.MANIFEST_PARSED, finish);
+   161→    inst.on(Hls.Events.ERROR, (_evt, data) => {
+   162→      if (data.fatal) {
+   163→        destroyHls();
+   164→        // route through the existing error handler (auto-skip)
+   165→        a.dispatchEvent(new Event("error"));
+   166→        finish();
+   167→      }
+   168→    });
+   169→    // never hang the queue on a stalled manifest
+   170→    setTimeout(finish, 12000);
+   171→  });
+   172→}
+   173→
+   174→function getAudio(): HTMLAudioElement | null {
+   175→  if (typeof window === "undefined") return null;
+   176→  if (!audio) {
+   177→    audio = new Audio();
+   178→    audio.preload = "auto";
+   179→    // NOTE: no crossOrigin — the stream redirects to a CDN that does not send
+   180→    // CORS headers, and we do not analyse samples via Web Audio API.
+   181→    (window as unknown as { __volnaAudio?: HTMLAudioElement }).__volnaAudio = audio;
+   182→    // resolve any queued consumers (store bound before hydration)
+   183→    while (pending.length) pending.shift()?.(audio);
+   184→  }
+   185→  return audio;
+   186→}
+   187→
+   188→/** Subscribe so the store can bind engine listeners exactly once. */
+   189→export function onAudioReady(cb: (a: HTMLAudioElement) => void): void {
+   190→  const a = getAudio();
+   191→  if (a) cb(a);
+   192→  else pending.push(cb);
+   193→}
+   194→
+   195→// --- YouTube IFrame backend (lazy: never touched during SSR) ---------------
+   196→let ytCtl: YtController | null = null;
+   197→
+   198→function ytOf(): YtController | null {
+   199→  if (typeof window === "undefined") return null;
+   200→  if (!ytCtl) {
+   201→    try {
+   202→      ytCtl = getYtController();
+   203→    } catch {
+   204→      return null;
+   205→    }
+   206→  }
+   207→  return ytCtl;
+   208→}
+   209→
+   210→function bindEngine(
+   211→  get: () => PlayerState,
+   212→  set: (partial: Partial<PlayerState>) => void
+   213→): void {
+   214→  if (engineBound) return;
+   215→  engineBound = true;
+   216→  let lastListenFlush = Date.now();
+   217→
+   218→  onAudioReady((a) => {
+   219→    a.addEventListener("timeupdate", () => {
+   220→      set({ progress: a.currentTime });
+   221→      // gamification: accumulate real listening time, flush every 5 seconds
+   222→      const now = Date.now();
+   223→      if (now - lastListenFlush >= 5000) {
+   224→        const delta = Math.min(10, (now - lastListenFlush) / 1000);
+   225→        lastListenFlush = now;
+   226→        if (delta > 0 && !a.paused) useLibrary.getState().registerListen(delta);
+   227→      }
+   228→    });
+   229→    a.addEventListener("durationchange", () => {
+   230→      if (Number.isFinite(a.duration)) set({ duration: a.duration });
+   231→    });
+   232→    a.addEventListener("play", () => set({ isPlaying: true, error: null }));
+   233→    a.addEventListener("pause", () => set({ isPlaying: false }));
+   234→    a.addEventListener("error", () => {
+   235→      set({ isPlaying: false, error: "Не удалось загрузить трек" });
+   236→      // auto-advance after a beat so the wave never stalls
+   237→      setTimeout(() => {
+   238→        const s = get();
+   239→        if (s.error && s.current) s.next(true);
+   240→      }, 2500);
+   241→    });
+   242→    a.addEventListener("ended", () => {
+   243→      const s = get();
+   244→      if (s.repeat && s.current) {
+   245→        a.currentTime = 0;
+   246→        void a.play();
+   247→      } else {
+   248→        s.next(true);
+   249→      }
+   250→    });
+   251→  });
+   252→}
+   253→
+   254→// ---------------------------------------------------------------------------
+   255→// Store
+   256→// ---------------------------------------------------------------------------
+   257→export const usePlayer = create<PlayerState>()((set, get) => {
+   258→  bindEngine(get, (p) => set(p));
+   259→
+   260→  // YouTube IFrame backend: mirror the audio element events (client only)
+   261→  const yt = ytOf();
+   262→  if (yt) {
+   263→    let ytListenAt = 0;
+   264→    yt.onState = (st) => {
+   265→      if (st === "playing") {
+   266→        const now = Date.now();
+   267→        if (ytListenAt > 0) {
+   268→          const delta = Math.min(10, (now - ytListenAt) / 1000);
+   269→          if (delta > 0) useLibrary.getState().registerListen(delta);
+   270→        }
+   271→        ytListenAt = now;
+   272→        const patch: Partial<PlayerState> = { isPlaying: true, error: null, progress: yt.position() };
+   273→        const d = yt.duration();
+   274→        if (d > 0) patch.duration = d;
+   275→        set(patch);
+   276→      } else if (st === "paused") {
+   277→        ytListenAt = 0;
+   278→        set({ isPlaying: false });
+   279→      } else if (st === "ended") {
+   280→        ytListenAt = 0;
+   281→        const s = get();
+   282→        if (s.repeat && s.current) {
+   283→          yt.seek(0);
+   284→          yt.play();
+   285→        } else {
+   286→          s.next(true);
+   287→        }
+   288→      } else if (st === "error") {
+   289→        ytListenAt = 0;
+   290→        const s = get();
+   291→        const failed = s.current;
+   292→        // the embed refused (blocked video / region) — play the kept 30s
+   293→        // preview instead of skipping to the next song; the preview keeps the
+   294→        // source it originally came from (Deezer preview stays «Deezer»)
+   295→        if (failed?.previewFallback) {
+   296→          const preview: Track = {
+   297→            ...failed,
+   298→            source: failed.previewFrom ?? "itunes",
+   299→            streamUrl: failed.previewFallback,
+   300→            previewOnly: true,
+   301→            previewFallback: undefined,
+   302→            noUpgrade: true,
+   303→          };
+   304→          const queue = s.queue.map((t) => (t.id === preview.id ? preview : t));
+   305→          const index = Math.max(0, queue.findIndex((t) => t.id === preview.id));
+   306→          set({ current: preview, queue, index, error: null });
+   307→          startCurrent(preview);
+   308→          return;
+   309→        }
+   310→        set({ isPlaying: false, error: "Не удалось загрузить трек" });
+   311→        setTimeout(() => {
+   312→          const s = get();
+   313→          if (s.error && s.current) s.next(true);
+   314→        }, 2500);
+   315→      }
+   316→    };
+   317→  }
+   318→
+   319→  const audioOf = () => getAudio();
+   320→
+   321→  /** Server render finished: mark availability and, when the 30-second
+   322→   *  preview is on the plain audio element, swap to the full MP3 in place
+   323→   *  (position is preserved). Never interrupts the YouTube iframe — it is
+   324→   *  already playing the full song. */
+   325→  const onFullReady = (track: Track, key: string, viaAudio: boolean) => {
+   326→    const s = usePlayer.getState();
+   327→    if (s.current?.id !== track.id) return; // the user moved on
+   328→    set({ fullPreparing: false, fullReady: true });
+   329→    if (!viaAudio) return;
+   330→    const a = audioOf();
+   331→    if (!a || !a.currentSrc) return;
+   332→    const pos = Number.isFinite(a.currentTime) ? a.currentTime : 0;
+   333→    const wasPlaying = !a.paused;
+   334→    try {
+   335→      a.src = audioUrlOf(key);
+   336→      a.addEventListener(
+   337→        "loadedmetadata",
+   338→        () => {
+   339→          try {
+   340→            if (pos > 0.5) a.currentTime = pos;
+   341→          } catch {
+   342→            /* not seekable — start from the top */
+   343→          }
+   344→        },
+   345→        { once: true }
+   346→      );
+   347→      if (wasPlaying) void a.play().catch(() => set({ isPlaying: false }));
+   348→    } catch {
+   349→      /* keep the preview playing */
+   350→    }
+   351→  };
+   352→
+   353→  /** Queue the server-side render for the current track and swap seamlessly
+   354→   *  when it lands (the «Веб» provider from the original bot). */
+   355→  const scheduleFullUpgrade = (track: Track, viaAudio: boolean) => {
+   356→    if (!fullTrackEligible(track)) return;
+   357→    // already a real file (Audius / Archive / server MP3) — nothing to render
+   358→    if (track.previewOnly === false && track.source !== "youtube") return;
+   359→    void (async () => {
+   360→      const prep = await prepareFullTrack(track.artist, track.title, track.duration ?? undefined);
+   361→      if (!prep) return;
+   362→      if (prep.status === "done") {
+   363→        onFullReady(track, prep.key, viaAudio);
+   364→        return;
+   365→      }
+   366→      if (prep.status === "failed") {
+   367→        set({ fullPreparing: false });
+   368→        return;
+   369→      }
+   370→      set({ fullPreparing: true });
+   371→      const outcome = await pollFullTrack(prep.key, 150_000);
+   372→      if (outcome === "done") onFullReady(track, prep.key, viaAudio);
+   373→      else set({ fullPreparing: false });
+   374→    })();
+   375→  };
+   376→
+   377→  const ytUpgradeCache = new Map<string, Track | null>();
+   378→
+   379→  /** Archive tracks have no direct URL until we ask /api/archive/metadata.
+   380→   *  Preview-only rows (Apple charts, Deezer search — 30-second clips) are
+   381→   *  upgraded to a FULL track here: 0) server-rendered MP3 (yt-dlp, instant
+   382→   *  on cache hit), 1) embedded YouTube player via /match, 2) best match from
+   383→   *  our own full-track sources (Audius), 3) the preview. */
+   384→  const ensurePlayable = async (track: Track): Promise<Track> => {
+   385→    // 30-second previews get resolved to the full song instead
+   386→    const upgradeable =
+   387→      (track.source === "itunes" || track.source === "deezer") &&
+   388→      track.title &&
+   389→      track.artist &&
+   390→      track.artist !== "Неизвестный исполнитель" &&
+   391→      track.previewOnly !== false &&
+   392→      !track.noUpgrade;
+   393→    // server-side full MP3 («Веб») wins when it is already cached; otherwise
+   394→    // the render is queued in the background and the swap happens on the fly
+   395→    if (upgradeable) {
+   396→      const fullUrl = await getReadyFullUrl(track).catch(() => null);
+   397→      if (fullUrl) {
+   398→        return {
+   399→          ...track,
+   400→          streamUrl: fullUrl,
+   401→          previewOnly: false,
+   402→          previewFallback: track.streamUrl || undefined,
+   403→          previewFrom: track.source,
+   404→        };
+   405→      }
+   406→    }
+   407→    if (upgradeable) {
+   408→      const key = `${track.artist}|${track.title}`.toLowerCase();
+   409→      if (ytUpgradeCache.has(key)) {
+   410→        const cached = ytUpgradeCache.get(key)!;
+   411→        if (cached) return cached;
+   412→      } else {
+   413→        try {
+   414→          const r = await fetch(
+   415→            `/api/youtube/match?artist=${encodeURIComponent(track.artist)}&title=${encodeURIComponent(track.title)}&duration=${track.duration ?? 0}`
+   416→          );
+   417→          if (r.ok) {
+   418→            const j = (await r.json()) as { videoId?: string | null; duration?: number | null };
+   419→            if (j.videoId) {
+   420→              const upgraded: Track = {
+   421→                ...track,
+   422→                source: "youtube",
+   423→                nativeId: String(j.videoId),
+   424→                streamUrl: "",
+   425→                duration: j.duration || track.duration,
+   426→                previewOnly: false,
+   427→                previewFallback: track.streamUrl || undefined,
+   428→                previewFrom: track.source,
+   429→              };
+   430→              ytUpgradeCache.set(key, upgraded);
+   431→              return upgraded;
+   432→            }
+   433→            ytUpgradeCache.set(key, null);
+   434→          }
+   435→        } catch {
+   436→          // network hiccup — fall through to Audius / preview
+   437→        }
+   438→      }
+   439→    }
+   440→
+   441→    if (track.streamUrl) return track;
+   442→    if (track.source === "archive" && track.archiveIdentifier) {
+   443→      const info = await resolveArchivePlayback(track.archiveIdentifier);
+   444→      return { ...track, streamUrl: info.streamUrl, duration: info.duration || track.duration };
+   445→    }
+   446→    // Preview rows without a resolved preview (or when the embed refused):
+   447→    // play the best match from our own full-track sources instead of failing.
+   448→    if (upgradeable && track.title) {
+   449→      const found = await searchTracks(`${track.artist} ${track.title}`, 3).catch(() => [] as Track[]);
+   450→      const hit = found[0];
+   451→      if (hit?.streamUrl) {
+   452→        return { ...track, streamUrl: hit.streamUrl, duration: hit.duration || track.duration, previewOnly: false };
+   453→      }
+   454→    }
+   455→    return track;
+   456→  };
+   457→
+   458→  /** YouTube IFrame backend — plays the FULL track in the user's browser,
+   459→   *  no server-side extraction involved (same as the original bot). */
+   460→  const playViaYt = (track: Track, seekTo = 0) => {
+   461→    const a = audioOf();
+   462→    if (a) {
+   463→      try {
+   464→        a.pause();
+   465→      } catch {
+   466→        /* nothing loaded */
+   467→      }
+   468→      a.removeAttribute("src");
+   469→    }
+   470→    const yt = ytOf();
+   471→    if (!yt) {
+   472→      set({ isPlaying: false, error: "Плеер недоступен" });
+   473→      return;
+   474→    }
+   475→    void (async () => {
+   476→      try {
+   477→        await yt.load(track.nativeId!, true);
+   478→      } catch {
+   479→        set({ isPlaying: false, error: "Не удалось открыть YouTube-плеер" });
+   480→        setTimeout(() => {
+   481→          const s = get();
+   482→          if (s.error && s.current?.id === track.id) s.next(true);
+   483→        }, 2500);
+   484→        return;
+   485→      }
+   486→      if (usePlayer.getState().current?.id !== track.id) return;
+   487→      yt.setVolume(get().volume);
+   488→      if (seekTo > 0) yt.seek(seekTo);
+   489→      yt.play();
+   490→      set({ isPlaying: true });
+   491→    })();
+   492→  };
+   493→
+   494→  const startCurrent = (track: Track, seekTo = 0) => {
+   495→    set({
+   496→      current: track,
+   497→      progress: 0,
+   498→      duration: track.duration || 0,
+   499→      error: null,
+   500→      fullPreparing: false,
+   501→      fullReady: false,
+   502→    });
+   503→    useLibrary.getState().registerPlay(track);
+   504→
+   505→    // YouTube rides the IFrame player — no server extraction involved
+   506→    if (track.source === "youtube" && track.nativeId) {
+   507→      // render a server-side MP3 copy in the background (downloads / reliability)
+   508→      scheduleFullUpgrade(track, false);
+   509→      playViaYt(track, seekTo);
+   510→      return;
+   511→    }
+   512→
+   513→    // switching to a regular source — silence the hidden YouTube player
+   514→    const activeYt = ytOf();
+   515→    if (activeYt) {
+   516→      try {
+   517→        activeYt.pause();
+   518→      } catch {
+   519→        /* not created yet */
+   520→      }
+   521→    }
+   522→
+   523→    void (async () => {
+   524→      const a = audioOf();
+   525→      if (!a) return;
+   526→      let playable: Track;
+   527→      try {
+   528→        playable = await ensurePlayable(track);
+   529→      } catch {
+   530→        set({ isPlaying: false, error: "Не удалось получить ссылку на трек" });
+   531→        setTimeout(() => {
+   532→          const s = get();
+   533→          if (s.error && s.current?.id === track.id) s.next(true);
+   534→        }, 2500);
+   535→        return;
+   536→      }
+   537→      // the user may have skipped elsewhere while we were resolving
+   538→      if (usePlayer.getState().current?.id !== track.id) return;
+   539→
+   540→      // a 30-second preview got upgraded to a full YouTube track
+   541→      if (
+   542→        playable.source === "youtube" &&
+   543→        playable.nativeId &&
+   544→        playable.nativeId !== track.nativeId
+   545→      ) {
+   546→        set({ current: playable, duration: playable.duration || track.duration || 0 });
+   547→        playViaYt(playable, seekTo);
+   548→        return;
+   549→      }
+   550→
+   551→      await loadIntoAudio(a, playable, playable.streamUrl);
+   552→      // skipped while the HLS manifest was parsing
+   553→      if (usePlayer.getState().current?.id !== track.id) return;
+   554→      if (playable.duration) set({ duration: playable.duration });
+   555→      // the server-rendered full MP3 is playing — mark it (badge, downloads)
+   556→      if (playable !== track && playable.previewOnly === false) {
+   557→        set({ current: playable, fullReady: true });
+   558→      }
+   559→      a.volume = get().volume;
+   560→
+   561→      // room sync: jump to the authoritative position once metadata is ready
+   562→      if (seekTo > 0) {
+   563→        const applySeek = () => {
+   564→          try {
+   565→            a.currentTime = seekTo;
+   566→          } catch {
+   567→            // not seekable (live) — ignore
+   568→          }
+   569→        };
+   570→        if (a.readyState >= 1) applySeek();
+   571→        else a.addEventListener("loadedmetadata", applySeek, { once: true });
+   572→      }
+   573→
+   574→      void a.play().catch(() => {
+   575→        // autoplay rejection — wait for user gesture; keep track loaded
+   576→        set({ isPlaying: false });
+   577→      });
+   578→
+   579→      // the «Веб» pipeline: a 30-second preview keeps playing while the
+   580→      // server renders the full MP3 — we swap in place when it is ready
+   581→      scheduleFullUpgrade(playable, true);
+   582→    })();
+   583→  };
+   584→
+   585→  return {
+   586→    current: null,
+   587→    queue: [],
+   588→    index: -1,
+   589→    isPlaying: false,
+   590→    progress: 0,
+   591→    duration: 0,
+   592→    volume: 1,
+   593→    repeat: false,
+   594→    shuffle: false,
+   595→    expanded: false,
+   596→    error: null,
+   597→    fullPreparing: false,
+   598→    fullReady: false,
+   599→    roomCode: null,
+   600→    roomOpen: false,
+   601→    roomSend: null,
+   602→    sleepStopAt: null,
+   603→    sleepStartAt: null,
+   604→
+   605→    playTrack: (track, queue) => {
+   606→      haptic("light");
+   607→      const q = queue && queue.length ? queue : [track];
+   608→      const idx = Math.max(0, q.findIndex((t) => t.id === track.id));
+   609→      set({ queue: q, index: idx });
+   610→      startCurrent(track);
+   611→    },
+   612→
+   613→    playQueueAt: (queue, index) => {
+   614→      const track = queue[index];
+   615→      if (!track) return;
+   616→      haptic("light");
+   617→      set({ queue, index });
+   618→      startCurrent(track);
+   619→    },
+   620→
+   621→    playRoomTrack: (track, position, queue, index) => {
+   622→      set({ queue, index });
+   623→      startCurrent(track, position);
+   624→    },
+   625→
+   626→    extendQueueAfterCurrent: (pool) => {
+   627→      const s = get();
+   628→      const rest = pool.filter((t) => t.id !== s.current?.id);
+   629→      if (!rest.length) return;
+   630→      if (!s.current) {
+   631→        set({ queue: rest, index: 0 });
+   632→        startCurrent(rest[0]);
+   633→        return;
+   634→      }
+   635→      // keep what is playing untouched, replace everything that follows
+   636→      set({ queue: [s.current, ...rest], index: 0 });
+   637→    },
+   638→
+   639→    reorderQueue: (ids) => {
+   640→      const s = get();
+   641→      if (s.queue.length < 2) return;
+   642→      const byId = new Map(s.queue.map((t) => [t.id, t] as const));
+   643→      const next = ids
+   644→        .map((id) => byId.get(id))
+   645→        .filter((t): t is Track => Boolean(t));
+   646→      if (next.length !== s.queue.length) {
+   647→        for (const t of s.queue) {
+   648→          if (!ids.includes(t.id)) next.push(t);
+   649→        }
+   650→      }
+   651→      const curId = s.current?.id;
+   652→      const newIndex = curId
+   653→        ? Math.max(0, next.findIndex((t) => t.id === curId))
+   654→        : Math.min(s.index, Math.max(0, next.length - 1));
+   655→      set({ queue: next, index: newIndex });
+   656→    },
+   657→
+   658→    removeFromQueue: (id) => {
+   659→      const s = get();
+   660→      if (s.current?.id === id) return; // never drop the playing track
+   661→      const idx = s.queue.findIndex((t) => t.id === id);
+   662→      if (idx < 0) return;
+   663→      const queue = s.queue.filter((t) => t.id !== id);
+   664→      const index = idx < s.index ? s.index - 1 : s.index;
+   665→      set({ queue, index });
+   666→    },
+   667→
+   668→    toggle: () => {
+   669→      const a = audioOf();
+   670→      const s = get();
+   671→      if (s.roomSend) {
+   672→        haptic("light");
+   673→        // in a room the intent goes to everyone: play or pause the shared track
+   674→        s.roomSend({ type: a && !a.paused ? "pause" : "play", position: a?.currentTime ?? 0 });
+   675→        return;
+   676→      }
+   677→      if (!s.current) return;
+   678→      haptic("light");
+   679→      if (s.current.source === "youtube") {
+   680→        const yt = ytOf();
+   681→        if (!yt) return;
+   682→        if (yt.paused()) yt.play();
+   683→        else yt.pause();
+   684→        return;
+   685→      }
+   686→      if (!a) return;
+   687→      if (a.paused) {
+   688→        void a.play().catch(() => set({ isPlaying: false }));
+   689→      } else {
+   690→        a.pause();
+   691→      }
+   692→    },
+   693→
+   694→    next: (auto = false) => {
+   695→      const s = get();
+   696→      if (s.roomSend) {
+   697→        // every client fires "ended" — the server dedupes by fromTrackId
+   698→        if (!auto || s.current) s.roomSend({ type: "next", fromTrackId: s.current?.id });
+   699→        return;
+   700→      }
+   701→      if (!s.queue.length) return;
+   702→      // autoplay can be disabled in settings
+   703→      if (auto && !useSettings.getState().autoplay) {
+   704→        set({ isPlaying: false });
+   705→        return;
+   706→      }
+   707→
+   708→      if (!auto && s.shuffle) {
+   709→        let rnd = s.index;
+   710→        if (s.queue.length > 1) {
+   711→          do {
+   712→            rnd = Math.floor(Math.random() * s.queue.length);
+   713→          } while (rnd === s.index);
+   714→        }
+   715→        set({ index: rnd });
+   716→        const t = s.queue[rnd];
+   717→        if (t) startCurrent(t);
+   718→        return;
+   719→      }
+   720→
+   721→      const nextIndex = s.index + 1;
+   722→      if (nextIndex >= s.queue.length) {
+   723→        // loop the queue when it ends organically
+   724→        const t = s.queue[0];
+   725→        set({ index: 0 });
+   726→        if (t) startCurrent(t);
+   727→        return;
+   728→      }
+   729→      const t = s.queue[nextIndex];
+   730→      set({ index: nextIndex });
+   731→      if (t) startCurrent(t);
+   732→    },
+   733→
+   734→    prev: () => {
+   735→      const s = get();
+   736→      const a = audioOf();
+   737→      if (s.roomSend) {
+   738→        s.roomSend({ type: "prev" });
+   739→        return;
+   740→      }
+   741→      if (s.current?.source === "youtube") {
+   742→        const yt = ytOf();
+   743→        if (yt && yt.position() > 4) {
+   744→          yt.seek(0);
+   745→          return;
+   746→        }
+   747→      } else {
+   748→        const a = audioOf();
+   749→        if (a && a.currentTime > 4) {
+   750→          a.currentTime = 0;
+   751→          return;
+   752→        }
+   753→      }
+   754→      const prevIndex = s.index - 1;
+   755→      if (prevIndex < 0) {
+   756→        if (a) a.currentTime = 0;
+   757→        return;
+   758→      }
+   759→      const t = s.queue[prevIndex];
+   760→      set({ index: prevIndex });
+   761→      if (t) startCurrent(t);
+   762→    },
+   763→
+   764→    seek: (seconds) => {
+   765→      const a = audioOf();
+   766→      const s = get();
+   767→      if (s.roomSend) {
+   768→        s.roomSend({ type: "seek", position: seconds });
+   769→        set({ progress: seconds });
+   770→        return;
+   771→      }
+   772→      if (s.current?.source === "youtube") {
+   773→        const yt = ytOf();
+   774→        if (yt) {
+   775→          yt.seek(seconds);
+   776→          set({ progress: seconds });
+   777→        }
+   778→        return;
+   779→      }
+   780→      if (!a || !Number.isFinite(seconds)) return;
+   781→      a.currentTime = seconds;
+   782→      set({ progress: seconds });
+   783→    },
+   784→
+   785→    setVolume: (v) => {
+   786→      const clamped = Math.max(0, Math.min(1, v));
+   787→      const s = get();
+   788→      if (s.current?.source === "youtube") {
+   789→        const yt = ytOf();
+   790→        if (yt) yt.setVolume(clamped);
+   791→      } else {
+   792→        const a = audioOf();
+   793→        if (a) a.volume = clamped;
+   794→      }
+   795→      set({ volume: clamped });
+   796→    },
+   797→
+   798→    toggleRepeat: () => set((s) => ({ repeat: !s.repeat })),
+   799→    toggleShuffle: () => set((s) => ({ shuffle: !s.shuffle })),
+   800→    setExpanded: (open) => set({ expanded: open }),
+   801→    setProgress: (seconds) => set({ progress: seconds }),
+   802→    setDuration: (seconds) => set({ duration: seconds }),
+   803→    setPlaying: (playing) => set({ isPlaying: playing }),
+   804→    setError: (message) => set({ error: message }),
+   805→    setRoomControl: (code, send) => set({ roomCode: code, roomSend: send }),
+   806→    setRoomOpen: (open) => set({ roomOpen: open }),
+   807→    setSleepStop: (minutes) =>
+   808→      set({ sleepStopAt: minutes ? Date.now() + minutes * 60_000 : null }),
+   809→    setSleepStart: (minutes) =>
+   810→      set({ sleepStartAt: minutes ? Date.now() + minutes * 60_000 : null }),
+   811→    setSleepStartAt: (ts) => set({ sleepStartAt: ts }),
+   812→
+   813→    pauseForTimer: () => {
+   814→      const s = get();
+   815→      // the YouTube iframe keeps playing on its own — silence it explicitly
+   816→      if (s.current?.source === "youtube") {
+   817→        const yt = ytOf();
+   818→        try {
+   819→          yt?.pause();
+   820→        } catch {
+   821→          /* not created yet */
+   822→        }
+   823→      }
+   824→      const a = audioOf();
+   825→      try {
+   826→        a?.pause();
+   827→      } catch {
+   828→        /* nothing loaded */
+   829→      }
+   830→      set({ isPlaying: false });
+   831→    },
+   832→
+   833→    startForTimer: () => {
+   834→      const s = get();
+   835→      if (s.current) {
+   836→        if (s.current.source === "youtube") {
+   837→          const yt = ytOf();
+   838→          if (yt) {
+   839→            yt.play();
+   840→            set({ isPlaying: true });
+   841→            return;
+   842→          }
+   843→        } else {
+   844→          const a = audioOf();
+   845→          if (a) {
+   846→            void a.play().catch(() => set({ isPlaying: false }));
+   847→            return;
+   848→          }
+   849→        }
+   850→      }
+   851→      if (s.queue.length > 0) {
+   852→        s.playQueueAt(s.queue, Math.max(0, s.index));
+   853→        return;
+   854→      }
+   855→      // nothing was loaded — the alarm still has to play something:
+   856→      // boot a fresh trending mix (best-effort, silent on failure)
+   857→      void (async () => {
+   858→        try {
+   859→          const tracks = await fetchTrending({ limit: 10 });
+   860→          if (tracks.length && !usePlayer.getState().current) {
+   861→            usePlayer.getState().playTrack(tracks[0], tracks);
+   862→          }
+   863→        } catch {
+   864→          // offline — nothing to start
+   865→        }
+   866→      })();
+   867→    },
+   868→  };
+   869→});
+   870→
+   871→// diagnostics/testing hook (same pattern as __volnaAudio)
+   872→if (typeof window !== "undefined") {
+   873→  (window as unknown as { __volnaPlayer?: typeof usePlayer }).__volnaPlayer = usePlayer;
+   874→}
+   875→

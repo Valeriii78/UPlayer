@@ -19,7 +19,6 @@ import { usePlayer } from "@/lib/store/player";
 import { useLibrary } from "@/lib/store/library";
 import { useArtistView } from "@/lib/store/artist-view";
 import { startArtistRadio, startSimilarMix } from "@/lib/mix";
-import { searchDeezerArtist } from "@/lib/deezer-client";
 import { downloadUrlOf, fullTrackEligible, waitForFullUrl } from "@/lib/fulltrack";
 import { openLink, haptic } from "@/lib/telegram";
 import { useT } from "@/lib/i18n";
@@ -132,20 +131,19 @@ export function TrackSheet({ track, queue, open, onClose }: { track: Track; queu
   };
 
   /** Open the artist card (photo, top tracks, albums, similar) — as in the
-   *  original, where every track led to its artist page. */
-  const openArtistCard = async () => {
+   *  original, where every track led to its artist page. Opens INSTANTLY by
+   *  name; the sheet itself resolves the Deezer profile and falls back to
+   *  name-based search, so this never dead-ends with «Исполнитель не найден». */
+  const openArtistCard = () => {
     if (!track.artist) return;
-    const found = await searchDeezerArtist(track.artist).catch(() => null);
-    if (found) {
-      useArtistView.getState().open({
-        id: String(found.id),
-        name: found.name,
-        picture: found.picture_big || found.picture_medium || null,
-        fans: found.nb_fan ?? 0,
-      });
-    } else {
-      toast.error(t("artist_not_found"), { duration: 4000 });
-    }
+    haptic("light");
+    useArtistView.getState().open({
+      // a Deezer track carries the numeric artist id — pass it straight away
+      id: track.source === "deezer" ? track.artistId || "" : "",
+      name: track.artist,
+      picture: track.source === "deezer" ? track.artworkLarge || null : null,
+      fans: 0,
+    });
   };
 
   const download = async () => {
