@@ -54,6 +54,33 @@ function trackKey(t: Track): string {
 }
 
 /**
+ * Round-robin interleave: take one track from each source in turn, so the
+ * top of a merged list is a genuine mix of sources instead of «first source
+ * fills the whole limit» (the old batch-by-batch concat let YouTube alone
+ * occupy all 40 slots, which looked like «tracks come from one source»).
+ */
+export function interleaveBatches(batches: Track[][], perTurn = 1): Track[][] {
+  const nonEmpty = batches.filter((b) => b.length > 0);
+  if (nonEmpty.length <= 1) return nonEmpty;
+  const out: Track[][] = [];
+  const cursors = nonEmpty.map(() => 0);
+  let done = false;
+  while (!done) {
+    done = true;
+    for (let s = 0; s < nonEmpty.length; s += 1) {
+      const batch = nonEmpty[s];
+      const take = Math.min(perTurn, batch.length - cursors[s]);
+      if (take > 0) {
+        done = false;
+        out.push(batch.slice(cursors[s], cursors[s] + take));
+        cursors[s] += take;
+      }
+    }
+  }
+  return out;
+}
+
+/**
  * Merge batches from different sources into one list: the same song coming
  * from two sources (Deezer + YouTube, …) is kept once — the first batch that
  * has it wins. Batch order therefore = priority order.
@@ -136,8 +163,14 @@ export async function findArtistTracks(name: string, opts: FindOptions = {}): Pr
     looseBatches.push(loose);
   }
 
-  // exact-name matches first (in source priority order), then loose ones
-  const tracks = mergeArtistCatalog(...exactBatches, ...looseBatches).slice(0, limit);
+  // exact-name matches first, then loose ones — but WITHIN each round the
+  // sources are interleaved round-robin, so the top of the list is always a
+  // genuine mix of every live source (YouTube + Deezer + SoundCloud + …),
+  // not one source filling the whole limit.
+  const tracks = mergeArtistCatalog(
+    ...interleaveBatches(exactBatches),
+    ...interleaveBatches(looseBatches)
+  ).slice(0, limit);
   cache.set(key, { at: Date.now(), tracks });
   return tracks;
 }

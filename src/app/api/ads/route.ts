@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
  * JSON. NEXT_PUBLIC_ADS_ENABLED=1 turns the slots on in the UI.
  */
 
-const SLOTS = new Set(["library", "player", "search"]);
+const SLOTS = new Set(["library", "player", "search", "home-feed", "home-bottom"]);
 
 export async function GET(request: NextRequest) {
   const slot = request.nextUrl.searchParams.get("slot") ?? "";

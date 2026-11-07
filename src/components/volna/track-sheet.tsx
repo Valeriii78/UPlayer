@@ -1,10 +1,12 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
+import { useEffect, useState } from "react";
 import {
   Download,
   Heart,
   ListPlus,
+  Music4,
   Radio,
   Share2,
   Sparkles,
@@ -23,6 +25,7 @@ import { downloadUrlOf, fullTrackEligible, waitForFullUrl } from "@/lib/fulltrac
 import { openLink, haptic } from "@/lib/telegram";
 import { useT } from "@/lib/i18n";
 import { Artwork } from "@/components/volna/artwork";
+import { VersionsSheet } from "@/components/volna/versions-sheet";
 import { cn } from "@/lib/utils";
 
 /** Sources whose stream is a direct downloadable file. */
@@ -47,6 +50,7 @@ export function TrackSheet({ track, queue, open, onClose }: { track: Track; queu
   const liked = useLibrary((s) => Boolean(s.likeIds[track.id]));
   const toggleLike = useLibrary((s) => s.toggleLike);
   const registerMix = useLibrary((s) => s.registerMix);
+  const [versionsOpen, setVersionsOpen] = useState(false);
 
   if (!track) return null;
 
@@ -209,6 +213,16 @@ export function TrackSheet({ track, queue, open, onClose }: { track: Track; queu
       onClick: act(() => void openArtistCard()),
     },
     {
+      icon: Music4,
+      label: t("act_versions"),
+      desc: t("act_versions_desc"),
+      hidden: track.source === "radio" || !track.title,
+      onClick: () => {
+        haptic("light");
+        setVersionsOpen(true);
+      },
+    },
+    {
       icon: ListPlus,
       label: t("act_add_queue"),
       hidden: track.source === "radio",
@@ -334,6 +348,14 @@ export function TrackSheet({ track, queue, open, onClose }: { track: Track; queu
                 ))}
             </div>
           </motion.div>
+
+          {/* «Другие версии» — the original player's feature; opens on top
+              of the actions sheet */}
+          <VersionsSheet
+            open={versionsOpen}
+            onClose={() => setVersionsOpen(false)}
+            seed={track}
+          />
         </>
       )}
     </AnimatePresence>

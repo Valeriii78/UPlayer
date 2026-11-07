@@ -18,7 +18,13 @@ interface AdCreative {
   text?: string;
 }
 
-export function AdSlot({ slot, className }: { slot: "library" | "player" | "search"; className?: string }) {
+export function AdSlot({
+  slot,
+  className,
+}: {
+  slot: "library" | "player" | "search" | "home-feed" | "home-bottom";
+  className?: string;
+}) {
   const t = useT();
   const [creative, setCreative] = useState<AdCreative | null>(null);
 

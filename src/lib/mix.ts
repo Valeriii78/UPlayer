@@ -67,34 +67,37 @@ export async function startArtistRadio(seed: Track): Promise<boolean> {
   // radio stations have no "artist catalog" — the UI hides the pill for them
   if (seed.source === "radio") return false;
 
-  let pool: Track[] = [];
+  // Source-specific extras (uploader/user/creator catalogs). Kept as a
+  // SEPARATE layer that goes AFTER the unified catalog, so the head of the
+  // radio list is exactly the same list the artist card shows.
+  let extras: Track[] = [];
 
   if (seed.source === "deezer" && seed.artistId) {
     // Deezer artist catalog: flow → top → name search. The 30-second previews
     // are upgraded to full tracks by the player, so they are fine here.
-    pool = await deezerArtistRadio(seed.artistId, 40).catch(() => []);
-    if (pool.length === 0) {
-      pool = await deezerArtistTop(seed.artistId, 40).catch(() => []);
+    extras = await deezerArtistRadio(seed.artistId, 40).catch(() => []);
+    if (extras.length === 0) {
+      extras = await deezerArtistTop(seed.artistId, 40).catch(() => []);
     }
-    if (pool.length === 0 && seed.artist) {
-      pool = await searchDeezer(seed.artist, 40).catch(() => []);
+    if (extras.length === 0 && seed.artist) {
+      extras = await searchDeezer(seed.artist, 40).catch(() => []);
     }
   } else if (seed.source === "deezer" && seed.artist) {
     // no artistId on the seed — find the artist by name
     const byName = await searchDeezer(seed.artist, 40).catch(() => []);
-    pool = byName.filter((t) => t.artist.toLowerCase() === seed.artist.toLowerCase());
-    if (pool.length === 0) pool = byName;
+    extras = byName.filter((t) => t.artist.toLowerCase() === seed.artist.toLowerCase());
+    if (extras.length === 0) extras = byName;
   } else if (seed.source === "archive" && seed.artist && seed.artist !== "Неизвестный исполнитель") {
-    pool = await searchArchiveByCreator(seed.artist, 40).catch(() => []);
+    extras = await searchArchiveByCreator(seed.artist, 40).catch(() => []);
   } else if (seed.source === "jamendo" && seed.artistId) {
-    pool = await jamendoArtistTracks(seed.artistId, 40).catch(() => []);
+    extras = await jamendoArtistTracks(seed.artistId, 40).catch(() => []);
   } else if (seed.source === "soundcloud") {
     if (seed.artistId) {
-      pool = await scUserTracks(seed.artistId, 40).catch(() => []);
+      extras = await scUserTracks(seed.artistId, 40).catch(() => []);
     }
-    if (pool.length === 0 && seed.artist) {
+    if (extras.length === 0 && seed.artist) {
       const byName = await searchSoundCloud(seed.artist, 30).catch(() => []);
-      pool = byName.filter((t) => t.artist.toLowerCase().includes(seed.artist.toLowerCase()));
+      extras = byName.filter((t) => t.artist.toLowerCase().includes(seed.artist.toLowerCase()));
     }
   } else if (seed.source === "youtube") {
     // artist on YouTube tracks is parsed from the title, while artistId is the
@@ -106,27 +109,32 @@ export async function startArtistRadio(seed: Track): Promise<boolean> {
     const sameArtist = seed.artist
       ? byName.filter((t) => t.artistId !== uploader && artistMatches(t.artist, seed.artist))
       : [];
-    pool = [...sameUploader, ...sameArtist];
+    extras = [...sameUploader, ...sameArtist];
   } else if (seed.source === "audius" && seed.artistId) {
-    pool = await fetchArtistTracks(seed.artistId, 40).catch(() => []);
+    extras = await fetchArtistTracks(seed.artistId, 40).catch(() => []);
   }
 
-  // ALWAYS merge the unified multi-source catalog in (not only when the
-  // source-specific pool is empty): the «Автор» radio and the artist card
-  // must show the same artist playlist, assembled from every source,
-  // deduplicated across sources. The seed's own source answers first.
-  const unified = await fallbackByName(seed.artist, new Set([seed.id]), seed.source);
-  pool = mergeArtistCatalog(
-    pool.filter((t) => t.id !== seed.id),
-    unified
-  );
+  // The UNIFIED multi-source catalog leads the list — the SAME one the artist
+  // card shows (findArtistTracks by name, preferredSource "deezer" so the
+  // cache key AND the interleave order match the card exactly). For a Deezer
+  // seed the card also leads with the artist's own Deezer top, so we reproduce
+  // that here; every other seed gets the unified catalog straight away.
+  // Source-specific extras follow after, deduplicated across sources. Result:
+  // «Карточка исполнителя → Слушать» and the in-player «АВТОР» radio always
+  // show the SAME playlist.
+  const unified = await fallbackByName(seed.artist, new Set([seed.id]), "deezer");
+  const cardTop =
+    seed.source === "deezer" && seed.artistId
+      ? await deezerArtistTop(seed.artistId, 20).catch(() => [] as Track[])
+      : [];
+  const pool = mergeArtistCatalog(cardTop, unified, extras);
 
-  pool = dedupe(pool, new Set([seed.id]));
+  const deduped = dedupe(pool, new Set([seed.id]));
   // top of the radio: the seed itself, then everything by the artist
-  const radio = [seed, ...pool];
+  const radio = [seed, ...deduped];
 
   usePlayer.getState().playQueueAt(radio, 0);
-  return pool.length > 0;
+  return deduped.length > 0;
 }
 
 /** Similar mix. Keeps the current playback untouched, replaces the rest of the queue. */

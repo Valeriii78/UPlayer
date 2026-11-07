@@ -316,6 +316,19 @@ const ru: Record<string, string> = {
   home_country_source: "Официальный чарт Apple · обновляется автоматически",
   home_chart_updated: "Обновлено {date}",
   lang_auto_telegram: "Авто · Telegram",
+  common_close: "Закрыть",
+  common_loading: "Загрузка…",
+  home_greeting_morning: "Доброе утро",
+  home_greeting_day: "Добрый день",
+  home_greeting_evening: "Добрый вечер",
+  home_greeting_night: "Доброй ночи",
+  home_continue: "Продолжить слушать",
+  home_recent: "Недавнее",
+  home_streak: "Серия · {n} дн.",
+  act_versions: "Другие версии",
+  act_versions_desc: "Эту же песню в других исполнениях",
+  versions_loading: "Ищем версии…",
+  versions_none: "Других версий не нашлось",
 };
 
 const en: Record<string, string> = {
@@ -615,6 +628,19 @@ const en: Record<string, string> = {
   home_country_source: "Official Apple chart · updates automatically",
   home_chart_updated: "Updated {date}",
   lang_auto_telegram: "Auto · Telegram",
+  common_close: "Close",
+  common_loading: "Loading…",
+  home_greeting_morning: "Good morning",
+  home_greeting_day: "Good afternoon",
+  home_greeting_evening: "Good evening",
+  home_greeting_night: "Good night",
+  home_continue: "Continue listening",
+  home_recent: "Recent",
+  home_streak: "Streak · {n} d.",
+  act_versions: "Other versions",
+  act_versions_desc: "The same song in other performances",
+  versions_loading: "Looking for versions…",
+  versions_none: "No other versions found",
 };
 
 const az: Record<string, string> = {
@@ -911,6 +937,19 @@ const az: Record<string, string> = {
   home_country_source: "Rəsmi Apple çartı · avtomatik yenilənir",
   home_chart_updated: "Yeniləndi {date}",
   lang_auto_telegram: "Avtomatik · Telegram",
+  common_close: "Bağla",
+  common_loading: "Yüklənir…",
+  home_greeting_morning: "Günaydın",
+  home_greeting_day: "Günortanız xeyir",
+  home_greeting_evening: "Axşamınız xeyir",
+  home_greeting_night: "Geceniz xeyir",
+  home_continue: "Dinləməyə davam et",
+  home_recent: "Son dinlənilənlər",
+  home_streak: "Seriya · {n} gün",
+  act_versions: "Digər versiyalar",
+  act_versions_desc: "Eyni mahnının digər ifaları",
+  versions_loading: "Versiyalar axtarılır…",
+  versions_none: "Başqa versiya tapılmadı",
 };
 
 const DICTS: Record<Lang, Record<string, string>> = {

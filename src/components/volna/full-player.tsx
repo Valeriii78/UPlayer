@@ -10,6 +10,7 @@ import {
   Heart,
   ListMusic,
   Loader2,
+  Music4,
   Pause,
   Play,
   Repeat,
@@ -36,6 +37,7 @@ import { offlineHas, offlineRemove, offlineSave } from "@/lib/offline-store";
 import { Artwork } from "@/components/volna/artwork";
 import { TimerCard } from "@/components/volna/timer-card";
 import { LyricsSheet } from "@/components/volna/lyrics-sheet";
+import { VersionsSheet } from "@/components/volna/versions-sheet";
 import { AdSlot } from "@/components/volna/ad-slot";
 import { useT } from "@/lib/i18n";
 import { Slider } from "@/components/ui/slider";
@@ -71,6 +73,7 @@ export function FullPlayer() {
   const [queueOpen, setQueueOpen] = useState(false);
   const [timerOpen, setTimerOpen] = useState(false);
   const [lyricsOpen, setLyricsOpen] = useState(false);
+  const [versionsOpen, setVersionsOpen] = useState(false);
   const [savedOffline, setSavedOffline] = useState(false);
   const [savingOffline, setSavingOffline] = useState(false);
   const [mixBusy, setMixBusy] = useState<"radio" | "similar" | null>(null);
@@ -487,8 +490,8 @@ export function FullPlayer() {
                 />
               </div>
 
-              {/* mixes & extras: author radio / similar / together / timer */}
-              <div className="mt-2.5 flex items-center justify-center gap-2">
+              {/* mixes & extras: author radio / versions / similar / together / timer */}
+              <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
                 {!hasAuthorRadio ? null : (
                   <MixPill
                     icon={mixBusy === "radio" ? Loader2 : User}
@@ -498,6 +501,17 @@ export function FullPlayer() {
                     onClick={() => void launchRadio()}
                   />
                 )}
+                {!isRadio && current?.title ? (
+                  <MixPill
+                    icon={Music4}
+                    label="Версии"
+                    title={t("act_versions")}
+                    onClick={() => {
+                      haptic("light");
+                      setVersionsOpen(true);
+                    }}
+                  />
+                ) : null}
                 <MixPill
                   icon={mixBusy === "similar" ? Loader2 : Sparkles}
                   spinning={mixBusy === "similar"}
@@ -544,6 +558,13 @@ export function FullPlayer() {
             onClose={() => setLyricsOpen(false)}
             track={current ? { title: current.title, artist: current.artist, duration: duration || current.duration } : null}
             progress={progress}
+          />
+
+          {/* ------------------------- versions sheet ------------------------- */}
+          <VersionsSheet
+            open={versionsOpen}
+            onClose={() => setVersionsOpen(false)}
+            seed={current ?? null}
           />
 
           {/* ------------------------- timer sheet ------------------------- */}

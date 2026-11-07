@@ -1,15 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Flame, Globe, RefreshCcw, Sparkles, Play, RadioTower } from "lucide-react";
+import { Flame, Globe, History, Play, RefreshCcw, RadioTower, Sparkles, Trophy, Users } from "lucide-react";
 import { Track } from "@/lib/types";
 import { AUDIUS_GENRES, fetchTrending, fetchUnderground, genreLabel } from "@/lib/audius-client";
 import { topStations } from "@/lib/radio-client";
 import { TrackRow } from "@/components/volna/track-row";
 import { Artwork } from "@/components/volna/artwork";
+import { AdSlot } from "@/components/volna/ad-slot";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePlayer } from "@/lib/store/player";
-import { haptic } from "@/lib/telegram";
+import { useLibrary } from "@/lib/store/library";
+import { doneCount, useAchievements } from "@/lib/achievements";
+import { getTgUser, haptic } from "@/lib/telegram";
 import { useT } from "@/lib/i18n";
 import { LANG_COUNTRY, resolveLang, useSettings } from "@/lib/store/settings";
 import { useMounted } from "@/lib/use-mounted";
@@ -38,7 +41,7 @@ const COUNTRIES: Array<{ code: string; flag: string; name: string }> = [
   { code: "az", flag: "🇦🇿", name: "Azərbaycan" },
 ];
 
-export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
+export function HomeTab({ onOpenWave, onOpenProfile }: { onOpenWave: () => void; onOpenProfile: () => void }) {
   const t = useT();
   const [time, setTime] = useState<TimeRange>("week");
   const [genre, setGenre] = useState<string | null>(null);
@@ -64,6 +67,31 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
   const countrySeq = useRef(0);
 
   const playTrack = usePlayer((s) => s.playTrack);
+  const setRoomOpen = usePlayer((s) => s.setRoomOpen);
+
+  // «Главная» из оригинала: приветствие по времени суток + имя из Telegram,
+  // «Продолжить слушать», ярлыки (Слушать вместе · серия · достижения),
+  // «Недавнее». Всё локальное, без новых API.
+  const lib = useLibrary();
+  const achievements = useAchievements();
+  const achDone = doneCount(achievements);
+  const [greeting, setGreeting] = useState<string | null>(null);
+  const [firstName, setFirstName] = useState<string>("");
+  useEffect(() => {
+    const h = new Date().getHours();
+    const key =
+      h >= 5 && h < 12
+        ? "home_greeting_morning"
+        : h >= 12 && h < 18
+          ? "home_greeting_day"
+          : h >= 18 && h < 23
+            ? "home_greeting_evening"
+            : "home_greeting_night";
+    setGreeting(t(key));
+    const name = getTgUser()?.name ?? "";
+    setFirstName(name.split(/\s+/)[0] ?? "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const load = useCallback(async (timeRange: TimeRange, genreFilter: string | null) => {
     setLoading(true);
@@ -138,6 +166,15 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
 
   return (
     <div className="space-y-6 px-4 pb-4">
+      {/* Приветствие по времени суток + имя — как в оригинале */}
+      {greeting && (
+        <p className="px-1 text-[15px] font-medium text-white/70" aria-live="polite">
+          {greeting}
+          {firstName ? <span className="text-white">, {firstName}</span> : null}
+          <span className="text-white/50"> 👋</span>
+        </p>
+      )}
+
       {/* Hero: Моя волна */}
       <section aria-label="Моя волна">
         <button
@@ -188,6 +225,57 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
           </div>
         </button>
       </section>
+
+      {/* Продолжить слушать — последняя композиция из истории */}
+      {mounted && lib.history[0] && (
+        <section aria-label={t("home_continue")}>
+          <h2 className="mb-3 flex items-center gap-2 text-[17px] font-semibold text-white">
+            <History className="h-5 w-5 text-amber-300" />
+            {t("home_continue")}
+          </h2>
+          <button
+            type="button"
+            onClick={() => {
+              haptic("medium");
+              playTrack(lib.history[0], lib.history);
+            }}
+            className="flex w-full items-center gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-3 text-left transition-colors hover:bg-white/[0.06]"
+          >
+            <Artwork
+              src={lib.history[0].artworkSmall}
+              alt={lib.history[0].title}
+              rounded="rounded-xl"
+              className="h-14 w-14 shrink-0"
+            />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[14.5px] font-semibold text-white">{lib.history[0].title}</span>
+              <span className="block truncate text-[12.5px] text-white/45">{lib.history[0].artist}</span>
+            </span>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-blue-500 text-white">
+              <Play className="h-4 w-4 translate-x-[1px]" fill="currentColor" />
+            </span>
+          </button>
+
+          {/* Ярлыки-состояния: слушать вместе · серия · достижения */}
+          <div className="scrollbar-none -mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pb-0.5">
+            <GenreChip
+              active={false}
+              onClick={() => setRoomOpen(true)}
+              label={`👥 ${t("listen_together")}`}
+            />
+            <GenreChip
+              active={false}
+              onClick={onOpenProfile}
+              label={`🔥 ${t("home_streak").replace("{n}", String(lib.streakDays))}`}
+            />
+            <GenreChip
+              active={false}
+              onClick={onOpenProfile}
+              label={`🏆 ${t("profile_achievements")} ${achDone}/${achievements.length}`}
+            />
+          </div>
+        </section>
+      )}
 
       {/* Топы по странам — официальные чарты Apple, сразу после героя.
           Страна по умолчанию следует за языком Telegram, выбор запоминается. */}
@@ -330,6 +418,9 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
         )}
       </section>
 
+      {/* ad slot in-feed, as in the original (hidden until enabled) */}
+      <AdSlot slot="home-feed" />
+
       {/* Fresh / underground */}
       {!loading && fresh.length > 0 && (
         <section aria-label="Новинки">
@@ -343,6 +434,40 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
                 key={track.id}
                 type="button"
                 onClick={() => playTrack(track, fresh)}
+                className="group w-[132px] shrink-0 text-left focus-visible:outline-none"
+              >
+                <div className="relative">
+                  <Artwork
+                    src={track.artworkSmall}
+                    alt={track.title}
+                    rounded="rounded-2xl"
+                    className="aspect-square w-full border border-white/[0.06] transition-transform group-active:scale-[0.97]"
+                  />
+                  <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/45 opacity-0 transition-opacity group-hover:opacity-100">
+                    <Play className="h-7 w-7 text-white" fill="currentColor" />
+                  </div>
+                </div>
+                <p className="mt-2 truncate text-[13px] font-medium text-white">{track.title}</p>
+                <p className="truncate text-[12px] text-white/45">{track.artist}</p>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Недавнее — история прослушиваний, как в оригинале */}
+      {mounted && lib.history.length > 1 && (
+        <section aria-label={t("home_recent")}>
+          <h2 className="mb-3 flex items-center gap-2 text-[17px] font-semibold text-white">
+            <History className="h-5 w-5 text-sky-300" />
+            {t("home_recent")}
+          </h2>
+          <div className="scrollbar-none -mx-4 flex gap-3 overflow-x-auto px-4 pb-2">
+            {lib.history.slice(1, 11).map((track) => (
+              <button
+                key={`recent-${track.id}`}
+                type="button"
+                onClick={() => playTrack(track, lib.history.slice(1, 11))}
                 className="group w-[132px] shrink-0 text-left focus-visible:outline-none"
               >
                 <div className="relative">
@@ -402,6 +527,9 @@ export function HomeTab({ onOpenWave }: { onOpenWave: () => void }) {
           </div>
         </section>
       )}
+
+      {/* ad slot under the feed, as in the original (hidden until enabled) */}
+      <AdSlot slot="home-bottom" />
     </div>
   );
 }

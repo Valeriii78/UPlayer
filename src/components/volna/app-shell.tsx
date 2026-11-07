@@ -167,7 +167,7 @@ export function AppShell() {
         aria-live="off"
       >
         <div className={tab === "home" ? "block" : "hidden"}>
-          <HomeTab onOpenWave={openWave} />
+          <HomeTab onOpenWave={openWave} onOpenProfile={() => setTab("profile")} />
         </div>
         <div className={tab === "search" ? "block" : "hidden"}>
           <SearchTab />

@@ -511,9 +511,11 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     void (async () => {
       try {
         const { findArtistTracks } = await import("@/lib/artist-tracks");
+        // preferredSource "deezer" — the SAME key/order the artist card and
+        // the «АВТОР» radio use, so all three entry points share one catalog
         const pool = await findArtistTracks(name, {
-          limit: 30,
-          preferredSource: track.source,
+          limit: 40,
+          preferredSource: "deezer",
         });
         const st = usePlayer.getState();
         // the user moved on or the room took over while we were searching
