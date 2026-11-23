@@ -7,6 +7,7 @@ import {
   Leaf,
   Loader2,
   Mountain,
+  Music,
   Radio as RadioIcon,
   RefreshCcw,
   Volume2,
@@ -29,6 +30,7 @@ import {
   setSceneVolume,
   stopAllScenes,
 } from "@/lib/relax";
+import { relaxMelodies } from "@/lib/relax-music";
 import { useT } from "@/lib/i18n";
 import { haptic } from "@/lib/telegram";
 import { cn } from "@/lib/utils";
@@ -346,6 +348,99 @@ function RelaxSection() {
           {t("relax_stop_all")}
         </button>
       )}
+
+      <MelodiesSection />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Relax melodies: real calm music (ambient / meditation / chillout / piano)
+// that plays through the regular player — the «релакс-мелодии» from the spec.
+// ---------------------------------------------------------------------------
+function MelodiesSection() {
+  const t = useT();
+  const [tracks, setTracks] = useState<Track[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const registerRelax = useLibrary((s) => s.registerRelax);
+
+  useEffect(() => {
+    let cancelled = false;
+    relaxMelodies(40)
+      .then((list) => {
+        if (cancelled) return;
+        setTracks(list);
+        setFailed(list.length === 0);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFailed(true);
+          setLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // melodies count towards the relax gamification timer too: +1 minute for
+  // every minute a melody from this list is playing (same as nature scenes)
+  useEffect(() => {
+    if (tracks.length === 0) return;
+    const id = setInterval(() => {
+      const cur = usePlayer.getState().current;
+      if (cur && tracks.some((tr) => tr.id === cur.id)) registerRelax(1);
+    }, 60000);
+    return () => clearInterval(id);
+  }, [tracks, registerRelax]);
+
+  if (loading) {
+    return (
+      <div className="space-y-2">
+        <SectionHeader t={t} />
+        {Array.from({ length: 5 }).map((_, i) => (
+          <div key={i} className="flex items-center gap-3 px-3 py-2.5">
+            <Skeleton className="h-12 w-12 rounded-xl bg-white/[0.06]" />
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-3.5 w-3/5 bg-white/[0.06]" />
+              <Skeleton className="h-3 w-2/5 bg-white/[0.04]" />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (failed) return null;
+
+  return (
+    <section aria-label={t("relax_melodies")}>
+      <SectionHeader t={t} />
+      {/* playing a melody silences the nature sounds — no overlapping audio */}
+      <div
+        className="space-y-0.5"
+        onClickCapture={() => {
+          if (anySceneActive()) {
+            stopAllScenes();
+          }
+        }}
+      >
+        {tracks.map((track) => (
+          <TrackRow key={track.id} track={track} queue={tracks} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function SectionHeader({ t }: { t: (k: string) => string }) {
+  return (
+    <div className="flex items-center gap-2 pt-2">
+      <Music className="h-4 w-4 text-violet-300" />
+      <p className="text-[13.5px] font-semibold text-white">{t("relax_melodies")}</p>
+      <p className="ml-auto text-[11.5px] text-white/35">{t("relax_melodies_hint")}</p>
     </div>
   );
 }

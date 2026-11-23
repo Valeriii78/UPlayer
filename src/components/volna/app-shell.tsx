@@ -21,6 +21,7 @@ import { normalizeLang, useSettings } from "@/lib/store/settings";
 import { getTgUser, initTelegram } from "@/lib/telegram";
 import { registerServiceWorker } from "@/lib/pwa";
 import { startBuildCheck } from "@/lib/build-check";
+import { peekPlaylistInvite } from "@/lib/deep-link";
 import { useMounted } from "@/lib/use-mounted";
 import { useT } from "@/lib/i18n";
 
@@ -60,6 +61,15 @@ export function AppShell() {
       "ru";
     setDetectedLang(normalizeLang(raw));
   }, [setDetectedLang]);
+
+  // «?pl=CODE» invite links land straight on the Playlists tab, where the
+  // join-by-code flow lives (PlaylistsTab consumes the code and joins itself)
+  useEffect(() => {
+    if (!peekPlaylistInvite()) return;
+    // deferred: state updates must not run synchronously inside the effect
+    const timer = setTimeout(() => setTab("playlists"), 0);
+    return () => clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     if (error) {
