@@ -5,8 +5,8 @@
    v2: self-healing — if a cached-build client asks for a chunk that no
    longer exists on the server (404 after a redeploy), wipe every cache and
    reload once so the webview lands on the fresh build instead of a stale one. */
-const CACHE = "volna-v2";
-const STATIC_PATTERNS = ["/_next/static/", "/icon-192.png", "/icon-512.png", "/logo.svg"];
+const CACHE = "volna-v3";
+const STATIC_PATTERNS = ["/_next/static/", "/icon-192.png", "/icon-512.png", "/logo.svg", "/u-mark.svg"];
 
 self.addEventListener("install", () => {
   self.skipWaiting();

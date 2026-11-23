@@ -136,16 +136,8 @@ export function AppShell() {
       <header className="relative z-20 shrink-0 border-b border-white/[0.05] bg-[#0B0B0F]/90 px-4 pb-3 pt-[max(14px,env(safe-area-inset-top))] backdrop-blur-xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-blue-500 shadow-[0_4px_20px_-4px_rgba(109,90,230,0.7)]">
-              <svg viewBox="0 0 24 24" className="h-5 w-5 text-white" aria-hidden>
-                <path
-                  d="M2 14 C5 8, 8 18, 12 12 S 19 6, 22 11"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                />
-              </svg>
+            <div className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-white shadow-[0_4px_20px_-4px_rgba(0,0,0,0.6)]">
+              <img src="/u-mark.svg" alt="" className="h-[26px] w-[26px]" aria-hidden />
             </div>
             <div>
               <h1 className="font-display text-[17px] font-bold leading-none tracking-wide">
