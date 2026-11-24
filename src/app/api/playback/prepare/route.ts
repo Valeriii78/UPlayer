@@ -3,6 +3,8 @@ import { prepareFull } from "@/lib/yt-jobs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// Vercel Hobby caps a lambda at 60 s — give yt-dlp the whole budget
+export const maxDuration = 60;
 
 /**
  * POST /api/playback/prepare  {artist, title, duration?}

@@ -7,6 +7,13 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: true,
   },
   reactStrictMode: false,
+  // Serverless (Vercel): bundle the yt-dlp binary with the routes that spawn it —
+  // dynamic `spawn(cwd + "/bin/yt-dlp")` is invisible to file tracing.
+  outputFileTracingIncludes: {
+    "/api/playback/prepare": ["./bin/**"],
+    "/api/playback/audio": ["./bin/**"],
+    "/api/playback/status": ["./bin/**"],
+  },
   // The prerendered document used to be served with `s-maxage=31536000`,
   // which let shared caches (gateway, Telegram webview) pin an old HTML for
   // a year — devices then kept running a stale client bundle even after

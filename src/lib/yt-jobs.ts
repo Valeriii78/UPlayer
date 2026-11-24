@@ -1,6 +1,6 @@
-import { spawn } from "child_process";
+import { spawn, spawnSync } from "child_process";
 import { promises as fs } from "fs";
-import { createReadStream } from "fs";
+import { createReadStream, existsSync } from "fs";
 import { Readable } from "stream";
 import path from "path";
 import crypto from "crypto";
@@ -54,11 +54,52 @@ function sourceOrder(): string[] {
 }
 
 function cacheDir(): string {
-  return process.env.VOLNA_AUDIO_DIR || path.join(process.cwd(), "data", "audio-cache");
+  return (
+    process.env.VOLNA_AUDIO_DIR ||
+    // serverless (Vercel): the deploy FS is read-only, only /tmp is writable
+    (process.env.VERCEL ? "/tmp/uplayer-audio" : path.join(process.cwd(), "data", "audio-cache"))
+  );
 }
 
 function ytdlpBin(): string {
-  return process.env.VOLNA_YTDLP || path.join(process.cwd(), "bin", "yt-dlp");
+  const bin = process.env.VOLNA_YTDLP || path.join(process.cwd(), "bin", "yt-dlp");
+  try {
+    // file tracing may lose the exec bit in serverless bundles
+    if (existsSync(bin)) void fs.chmod(bin, 0o755).catch(() => undefined);
+  } catch {
+    /* absent — spawn will fail and callers degrade gracefully */
+  }
+  return bin;
+}
+
+/** ffmpeg for the mp3 postprocess; null on runtimes without it (Vercel lambda). */
+function ffmpegBin(): string | null {
+  try {
+    const out = spawnSync("which", ["ffmpeg"], { encoding: "utf8" }).stdout?.trim();
+    if (out && existsSync(out)) return out;
+  } catch {
+    /* no ffmpeg */
+  }
+  return null;
+}
+
+/** When ffmpeg is absent yt-dlp saves the raw bestaudio container (m4a/webm).
+ *  Rename it to the canonical ${key}.mp3 slot — browsers sniff the real
+ *  container, and downstream code (hasCachedFull / audio route) is key.mp3-based. */
+async function normalizeToMp3(dir: string, key: string): Promise<void> {
+  const mp3 = path.join(dir, `${key}.mp3`);
+  try {
+    if (await fs.stat(mp3).then(() => true).catch(() => false)) return;
+    for (const ext of ["m4a", "webm", "opus", "ogg", "mkv", "wav"]) {
+      const p = path.join(dir, `${key}.${ext}`);
+      if (await fs.stat(p).then(() => true).catch(() => false)) {
+        await fs.rename(p, mp3).catch(() => undefined);
+        return;
+      }
+    }
+  } catch {
+    /* caller falls back to "download failed" */
+  }
 }
 
 /** Normalise a title for the search query: strip (Official Video), [HD], feat. tails etc. */
@@ -221,6 +262,7 @@ async function runJob(key: string): Promise<void> {
     /** Phase B: download one exact URL into the cache slot. */
     const downloadUrl = (url: string): Promise<boolean> =>
       new Promise<boolean>((resolve) => {
+        const ffmpeg = ffmpegBin();
         const args = [
           "--no-playlist",
           "--no-warnings",
@@ -231,11 +273,10 @@ async function runJob(key: string): Promise<void> {
           "2",
           "-f",
           "bestaudio/best",
-          "-x",
-          "--audio-format",
-          "mp3",
-          "--audio-quality",
-          "192K",
+          ...(ffmpeg
+            ? ["-x", "--audio-format", "mp3", "--audio-quality", "192K", "--ffmpeg-location", ffmpeg]
+            : /* no ffmpeg (Vercel) — keep the raw bestaudio container; browsers play m4a/webm fine */
+              []),
           "--max-filesize",
           MAX_FILESIZE,
           "-o",
@@ -305,6 +346,7 @@ async function runJob(key: string): Promise<void> {
     for (const c of candidates.slice(0, 3)) {
       await cleanup();
       await downloadUrl(c.url);
+      await normalizeToMp3(dir, key);
       if (!(await hasCachedFull(key))) {
         lastError = "download failed";
         continue;

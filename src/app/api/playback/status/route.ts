@@ -3,6 +3,8 @@ import { getJob } from "@/lib/yt-jobs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// Vercel Hobby caps a lambda at 60 s — give yt-dlp the whole budget
+export const maxDuration = 60;
 
 /** GET /api/playback/status?key=… — poll a full-track job. */
 export async function GET(request: NextRequest) {
