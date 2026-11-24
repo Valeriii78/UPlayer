@@ -186,7 +186,7 @@ export function ProfileTab() {
 
       <p className="flex items-center justify-center gap-1.5 pb-2 text-center text-[11.5px] text-white/25">
         <Sparkles className="h-3.5 w-3.5" />
-        ВОЛНА · build {BUILD_STAMP} · {done > 0 ? `${done} ${t("profile_achievements").toLowerCase()}` : t("app_tagline")}
+        UPlayer · build {BUILD_STAMP} · {done > 0 ? `${done} ${t("profile_achievements").toLowerCase()}` : t("app_tagline")}
       </p>
 
       <SettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />

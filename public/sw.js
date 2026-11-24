@@ -1,4 +1,4 @@
-/* ВОЛНА service worker — minimal, safe:
+/* UPlayer service worker — minimal, safe:
    - static assets (/_next/static, icons): cache-first
    - everything else: network with cache fallback for navigations
 

@@ -138,7 +138,7 @@ export function RoomScreen() {
   const create = async () => {
     setBusy(true);
     try {
-      const snap = await createRoom("ВОЛНА");
+      const snap = await createRoom("UPlayer");
       useLibrary.getState().markRoom();
       applySnapshot(snap);
       toast.success(t("room_joined"));

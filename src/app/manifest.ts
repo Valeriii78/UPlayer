@@ -1,10 +1,10 @@
 import type { MetadataRoute } from "next";
 
-/** PWA manifest — makes ВОЛНА installable to the home screen. */
+/** PWA manifest — makes UPlayer installable to the home screen. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "ВОЛНА — бесплатная музыка",
-    short_name: "ВОЛНА",
+    name: "UPlayer — бесплатная музыка",
+    short_name: "UPlayer",
     description:
       "Поиск по всем источникам, «Моя волна», радио, релакс-звуки и совместное прослушивание — бесплатно.",
     id: "/",

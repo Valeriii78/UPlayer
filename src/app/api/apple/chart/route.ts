@@ -90,7 +90,7 @@ async function fetchWithRetry(url: string, attempts = 3): Promise<Response> {
       const res = await fetch(url, {
         signal: AbortSignal.timeout(9000),
         cache: "no-store",
-        headers: { "User-Agent": "Mozilla/5.0 (compatible; VOLNA-Music/1.0)" },
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; UPlayer/1.0)" },
         redirect: "follow",
       });
       if (res.ok) return res;

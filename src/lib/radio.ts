@@ -114,7 +114,7 @@ async function rbGetJson<T>(path: string, params: Record<string, string> = {}): 
         cache: "no-store",
         headers: {
           Accept: "application/json",
-          "User-Agent": "VOLNA-FreeMusic/1.0 (music mini app proxy)",
+          "User-Agent": "UPlayer/1.0 (music mini app proxy)",
         },
       });
       if (!res.ok) {

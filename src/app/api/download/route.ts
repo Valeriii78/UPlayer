@@ -62,7 +62,7 @@ export async function GET(request: NextRequest) {
       : parsed.toString();
     const upstream = await fetch(target, {
       signal: AbortSignal.timeout(60_000),
-      headers: { "User-Agent": "VOLNA-FreeMusic/1.0" },
+      headers: { "User-Agent": "UPlayer/1.0" },
     });
     if (!upstream.ok || !upstream.body) {
       return NextResponse.json({ error: "Upstream unavailable" }, { status: 502 });

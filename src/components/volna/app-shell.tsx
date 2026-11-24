@@ -136,12 +136,12 @@ export function AppShell() {
       <header className="relative z-20 shrink-0 border-b border-white/[0.05] bg-[#0B0B0F]/90 px-4 pb-3 pt-[max(14px,env(safe-area-inset-top))] backdrop-blur-xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-white shadow-[0_4px_20px_-4px_rgba(0,0,0,0.6)]">
+            <div className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-black shadow-[0_4px_20px_-4px_rgba(0,0,0,0.6)]">
               <img src="/u-mark.svg" alt="" className="h-[26px] w-[26px]" aria-hidden />
             </div>
             <div>
               <h1 className="font-display text-[17px] font-bold leading-none tracking-wide">
-                ВОЛНА
+                UPlayer
               </h1>
               <p className="mt-1 text-[10.5px] uppercase tracking-[0.22em] text-white/35">
                 {t("app_tagline")}

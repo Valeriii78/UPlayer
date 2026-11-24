@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate PWA icons (full-bleed white tile + U glyph) and a preview image.
+"""Generate PWA icons (full-bleed BLACK tile + yellow U glyph) and a preview image.
 
 Reads traced bezier paths from scripts/u-paths.json, renders with cairosvg.
 Copies deliverables to download/u-player/.
@@ -14,9 +14,10 @@ import cairosvg
 D = json.load(open("/home/z/my-project/scripts/u-paths.json"))
 GW, GH = D["gw"], D["gh"]
 RING, BAR = D["ring_d"], D["bar_d"]
-RING_COLOR, BAR_COLOR = "#1D1D1C", "#EED202"
+YELLOW = "#FFE600"      # bright signal Safety Yellow
+TILE = "#000000"        # black tile — logo is only black + yellow
 
-def tile_svg(size, radius, glyph_px, bg="#FFFFFF"):
+def tile_svg(size, radius, glyph_px, bg=TILE):
     scale = glyph_px / max(GW, GH)
     gw, gh = GW * scale, GH * scale
     gx, gy = (size - gw) / 2, (size - gh) / 2
@@ -24,8 +25,8 @@ def tile_svg(size, radius, glyph_px, bg="#FFFFFF"):
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}">
 <rect width="{size}" height="{size}" {rx} fill="{bg}"/>
 <g transform="translate({gx:.2f} {gy:.2f}) scale({scale:.6f})">
-<path fill="{RING_COLOR}" d="{RING}"/>
-<path fill="{BAR_COLOR}" d="{BAR}"/>
+<path fill="{YELLOW}" d="{RING}"/>
+<path fill="{YELLOW}" d="{BAR}"/>
 </g>
 </svg>'''
 
@@ -41,8 +42,8 @@ for size, name in ((512, "icon-512.png"), (192, "icon-192.png"), (180, "apple-to
     img.save(f"{PUB}/{name}")
     print(name, img.size)
 
-# glyph-only on transparent for previews
-glyph_only = render(tile_svg(512, 0, 512, bg="none"), 512, 512)
+# glyph-only on transparent for previews (mono yellow)
+glyph_only = render(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -3 {GW + 6} {GH + 6}"><path fill="{YELLOW}" d="{RING}"/><path fill="{YELLOW}" d="{BAR}"/></svg>', 512, 512)
 
 # tile with rounded corners for the preview shot
 tile_round = render(tile_svg(512, 112, glyph512))
@@ -53,7 +54,7 @@ prev = Image.new("RGB", (W, H), "#F2F2F2")
 dd = ImageDraw.Draw(prev)
 dd.rectangle([0, 0, W // 2, H], fill="#0B0B0F")
 dd.rectangle([W // 2, 0, W, H], fill="#F2F2F2")
-for cx, label, tcol in ((W // 4, "тёмная тема", "#FFFFFF"), (3 * W // 4, "светлая тема", "#333333")):
+for cx, label, tcol in ((W // 4, "тёмная тема", "#FFE600"), (3 * W // 4, "светлая тема", "#333333")):
     t = tile_round.resize((380, 380), Image.LANCZOS)
     prev.paste(t, (cx - 190, 90), t)
     try:
@@ -61,8 +62,8 @@ for cx, label, tcol in ((W // 4, "тёмная тема", "#FFFFFF"), (3 * W // 
         font2 = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 24)
     except OSError:
         font = font2 = ImageFont.load_default()
-    dd.text((cx, 520), "U-Player", font=font, fill=tcol, anchor="mm")
-    dd.text((cx, 560), "чёрное кольцо · U — Safety Yellow #EED202", font=font2, fill=tcol, anchor="mm")
+    dd.text((cx, 520), "UPlayer", font=font, fill=tcol, anchor="mm")
+    dd.text((cx, 560), "чёрный тайл · U — Safety Yellow #FFE600", font=font2, fill=tcol, anchor="mm")
 prev.save("/home/z/my-project/download/u-player-logo-preview.png")
 print("preview saved", prev.size)
 

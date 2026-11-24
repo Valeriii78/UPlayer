@@ -87,7 +87,7 @@ export function createRoom(name: string, host: string, hostId: string): RoomSnap
   purge();
   const room: Room = {
     code: newCode(),
-    name: name || "ВОЛНА",
+    name: name || "UPlayer",
     host: host || "Гость",
     createdAt: Date.now(),
     version: 1,

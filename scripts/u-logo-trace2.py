@@ -5,14 +5,15 @@ Ring component -> near-black #1D1D1C; bar component -> Safety Yellow #EED202.
 Outputs: scripts/u-paths.json, public/u-mark.svg (glyph only), public/logo.svg (tile).
 """
 import json
+import os
 import numpy as np
 from PIL import Image
 import potrace
 
 SRC = "/home/z/my-project/upload/Снимок экрана 2026-11-24 в 01.11.20.png"
 RING_COLOR = "#1D1D1C"
-BAR_COLOR = "#EED202"
-BG_TILE = "#FFFFFF"
+BAR_COLOR = "#FFE600"   # bright signal Safety Yellow (user rejected greenish #EED202)
+BG_TILE = "#000000"     # logo is ONLY black + Safety Yellow, no white
 
 im = Image.open(SRC).convert("RGB")
 a = np.asarray(im).astype(int)
@@ -61,11 +62,20 @@ json.dump({"gw": GW, "gh": GH, "ring_d": ring_d, "bar_d": bar_d},
 # --- SVGs
 pad = 3
 vb = f"-{pad} -{pad} {GW + 2 * pad} {GH + 2 * pad}"
-glyph_svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}">
+# mono variant: whole glyph in Safety Yellow (used on black chip / black tile)
+mono_svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}">
+<path fill="{BAR_COLOR}" d="{ring_d}"/>
+<path fill="{BAR_COLOR}" d="{bar_d}"/>
+</svg>'''
+open("/home/z/my-project/public/u-mark.svg", "w").write(mono_svg)
+
+# duo variant: black horseshoe + yellow bar (transparent bg) — alternative, kept in download/
+duo_svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}">
 <path fill="{RING_COLOR}" d="{ring_d}"/>
 <path fill="{BAR_COLOR}" d="{bar_d}"/>
 </svg>'''
-open("/home/z/my-project/public/u-mark.svg", "w").write(glyph_svg)
+os.makedirs("/home/z/my-project/download/u-player", exist_ok=True)
+open("/home/z/my-project/download/u-player/u-mark-duo.svg", "w").write(duo_svg)
 
 tile = 512
 g_scale = (tile - 2 * 106) / max(GW, GH)
@@ -74,15 +84,15 @@ gx, gy = (tile - gw) / 2, (tile - gh) / 2
 logo_svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {tile} {tile}">
 <rect width="{tile}" height="{tile}" rx="112" fill="{BG_TILE}"/>
 <g transform="translate({gx:.1f} {gy:.1f}) scale({g_scale:.5f})">
-<path fill="{RING_COLOR}" d="{ring_d}"/>
+<path fill="{BAR_COLOR}" d="{ring_d}"/>
 <path fill="{BAR_COLOR}" d="{bar_d}"/>
 </g>
 </svg>'''
 open("/home/z/my-project/public/logo.svg", "w").write(logo_svg)
 
-# --- fidelity: rasterize glyph svg at native size, IoU vs original
+# --- fidelity: rasterize mono glyph svg at native size, IoU vs original
 import cairosvg
-png = cairosvg.svg2png(bytestring=glyph_svg.encode(), output_width=GW, output_height=GH)
+png = cairosvg.svg2png(bytestring=mono_svg.encode(), output_width=GW, output_height=GH)
 r = np.asarray(Image.open(__import__("io").BytesIO(png)).convert("RGBA")).astype(int)
 traced = r[:, :, 3] > 128
 inter = (traced & local).sum(); union = (traced | local).sum()
