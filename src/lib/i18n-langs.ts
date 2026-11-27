@@ -103,6 +103,9 @@ export const uk: Record<string, string> = {
   timer_start_at: "Увімкнути в точний час",
   timer_active_start_at: "Увімкнення о",
   timer_pick_time: "Вибрати час увімкнення",
+  timer_stop_at: "Вимкнути в точний час",
+  timer_active_stop_at: "Вимкнення о",
+  timer_pick_stop_time: "Вибрати час вимкнення",
   timer_min: "хв",
   timer_started: "Таймер запущено",
   timer_canceled: "Таймер вимкнено",
@@ -285,6 +288,9 @@ export const uk: Record<string, string> = {
   import_empty_list: "У списку немає жодного трека",
 
   ad_label: "Реклама",
+  ad_support_title: "Підтримати проєкт",
+  ad_support_text: "UPlayer безкоштовний: без підписки й оплати. Сервери, джерела музики та розробка живуть на підтримці слухачів.",
+  ad_support_cta: "Підтримати",
 
   home_by_country: "Топи за країнами",
   home_country_global: "Світ",

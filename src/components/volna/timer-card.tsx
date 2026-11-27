@@ -43,10 +43,12 @@ export function TimerCard({ compact = false }: { compact?: boolean }) {
   const sleepStopAt = usePlayer((s) => s.sleepStopAt);
   const sleepStartAt = usePlayer((s) => s.sleepStartAt);
   const setSleepStop = usePlayer((s) => s.setSleepStop);
+  const setSleepStopAt = usePlayer((s) => s.setSleepStopAt);
   const setSleepStart = usePlayer((s) => s.setSleepStart);
   const setSleepStartAt = usePlayer((s) => s.setSleepStartAt);
   const [now, setNow] = useState(() => Date.now());
   const [clock, setClock] = useState(DEFAULT_CLOCK);
+  const [stopClock, setStopClock] = useState("");
 
   const anyTimer = Boolean(sleepStopAt || sleepStartAt);
   useEffect(() => {
@@ -65,6 +67,17 @@ export function TimerCard({ compact = false }: { compact?: boolean }) {
     }
   };
 
+  /** stop playback at the picked wall-clock time (HH:MM) */
+  const applyStopClock = (value: string) => {
+    setStopClock(value);
+    if (!value) return;
+    const ts = nextOccurrence(value);
+    if (ts) {
+      haptic("light");
+      setSleepStopAt(ts);
+    }
+  };
+
   return (
     <div
       className={cn(
@@ -78,7 +91,7 @@ export function TimerCard({ compact = false }: { compact?: boolean }) {
         <p className="text-[13.5px] font-semibold text-white">{t("timer_title")}</p>
         {sleepStopAt && sleepStopAt > now && (
           <span className="ml-auto flex items-center gap-1.5 rounded-full bg-violet-500/15 px-2.5 py-1 text-[11.5px] font-medium text-violet-200 tabular-nums">
-            <Moon className="h-3 w-3" /> {t("timer_active_stop")} {fmt(sleepStopAt - now)}
+            <Moon className="h-3 w-3" /> {t("timer_active_stop_at")} {fmtClock(sleepStopAt)} · {fmt(sleepStopAt - now)}
           </span>
         )}
         {sleepStartAt && sleepStartAt > now && (
@@ -101,7 +114,19 @@ export function TimerCard({ compact = false }: { compact?: boolean }) {
               }}
             />
           ))}
-          {sleepStopAt && <PresetBtn label={t("timer_off")} active onClick={() => { haptic("light"); setSleepStop(null); }} />}
+          {sleepStopAt && <PresetBtn label={t("timer_off")} active onClick={() => { haptic("light"); setSleepStop(null); setStopClock(""); }} />}
+        </div>
+
+        <p className="pt-1 text-[11.5px] uppercase tracking-wider text-white/35">{t("timer_stop_at")}</p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* exact stop time — native HH:MM picker, works in Telegram and browsers */}
+          <input
+            type="time"
+            value={stopClock}
+            onChange={(e) => applyStopClock(e.target.value)}
+            aria-label={t("timer_pick_stop_time")}
+            className="h-8 rounded-full border border-violet-400/25 bg-violet-500/10 px-3 text-[12.5px] font-semibold text-white tabular-nums outline-none transition-colors [color-scheme:dark] focus:border-violet-400/60"
+          />
         </div>
 
         <p className="pt-1 text-[11.5px] uppercase tracking-wider text-white/35">{t("timer_start_at")}</p>

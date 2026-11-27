@@ -10,7 +10,7 @@ type Ctx = { params: Promise<{ code: string }> };
 export async function GET(request: NextRequest, { params }: Ctx) {
   const { code } = await params;
   const sp = request.nextUrl.searchParams;
-  const snapshot = getSnapshot(code, sp.get("u") ?? undefined, sp.get("name") ?? undefined);
+  const snapshot = await getSnapshot(code, sp.get("u") ?? undefined, sp.get("name") ?? undefined);
   if (!snapshot) return NextResponse.json({ error: "Room not found" }, { status: 404 });
   return NextResponse.json({ snapshot });
 }
@@ -27,7 +27,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     if (!body.action) {
       return NextResponse.json({ error: "Missing action" }, { status: 400 });
     }
-    const snapshot = applyAction(
+    const snapshot = await applyAction(
       code,
       body.action,
       (body.userId ?? "").slice(0, 64),

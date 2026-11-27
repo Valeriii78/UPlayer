@@ -323,7 +323,7 @@ function RoomBody({
   const [searching, setSearching] = useState(false);
 
   const track = room.player.track;
-  const isHost = room.host && getRoomUser().name === room.host;
+  const isHost = Boolean(room.hostId) && getRoomUser().id === room.hostId;
 
   // invite via Telegram share link
   const invite = () => {

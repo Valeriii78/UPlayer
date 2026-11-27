@@ -113,6 +113,9 @@ const ru: Record<string, string> = {
   timer_start_at: "Включить в точное время",
   timer_active_start_at: "Включение в",
   timer_pick_time: "Выбрать время включения",
+  timer_stop_at: "Выключить в точное время",
+  timer_active_stop_at: "Выключение в",
+  timer_pick_stop_time: "Выбрать время выключения",
   timer_min: "мин",
   timer_started: "Таймер запущен",
   timer_canceled: "Таймер отключён",
@@ -308,6 +311,9 @@ const ru: Record<string, string> = {
 
   // ads
   ad_label: "Реклама",
+  ad_support_title: "Поддержать проект",
+  ad_support_text: "UPlayer бесплатный: без подписки и оплаты. Серверы, источники музыки и разработка живут на поддержке слушателей.",
+  ad_support_cta: "Поддержать",
 
   // home
   home_by_country: "Топы по странам",
@@ -453,6 +459,9 @@ const en: Record<string, string> = {
   timer_start_at: "Start at exact time",
   timer_active_start_at: "Starts at",
   timer_pick_time: "Pick start time",
+  timer_stop_at: "Stop at exact time",
+  timer_active_stop_at: "Stops at",
+  timer_pick_stop_time: "Pick stop time",
   timer_min: "min",
   timer_started: "Timer started",
   timer_canceled: "Timer canceled",
@@ -642,6 +651,9 @@ const en: Record<string, string> = {
 
   // ads
   ad_label: "Ad",
+  ad_support_title: "Support the project",
+  ad_support_text: "UPlayer is free — no subscription, no fees. Servers, music sources and development run on listener support.",
+  ad_support_cta: "Support us",
 
   // home
   home_by_country: "Country tops",
@@ -973,6 +985,9 @@ const az: Record<string, string> = {
 
   // ads
   ad_label: "Reklam",
+  ad_support_title: "Layihəni dəstəklə",
+  ad_support_text: "UPlayer pulsuzdur: abunəlik və ödəniş yoxdur. Serverlər, musiqi mənbələri və inkişaf dinləyicilərin dəstəyi ilə yaşayır.",
+  ad_support_cta: "Dəstəklə",
 
   // home
   home_by_country: "Ölkələr üzrə top",

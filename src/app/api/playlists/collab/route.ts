@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
   const code = sp.get("code") ?? "";
   if (!code) return NextResponse.json({ error: "Missing code" }, { status: 400 });
-  const snapshot = getCollab(code, sp.get("u") ?? undefined, sp.get("name") ?? undefined);
+  const snapshot = await getCollab(code, sp.get("u") ?? undefined, sp.get("name") ?? undefined);
   if (!snapshot) return NextResponse.json({ error: "not_found" }, { status: 404 });
   return NextResponse.json({ snapshot });
 }
@@ -35,14 +35,14 @@ export async function POST(request: NextRequest) {
 
     if (body.action === "create") {
       if (!userId) return NextResponse.json({ error: "Missing userId" }, { status: 400 });
-      const snapshot = createCollab(body.name ?? "", Array.isArray(body.tracks) ? body.tracks : [], userId, userName);
+      const snapshot = await createCollab(body.name ?? "", Array.isArray(body.tracks) ? body.tracks : [], userId, userName);
       return NextResponse.json({ snapshot });
     }
 
     if (!body.code || !body.action) {
       return NextResponse.json({ error: "Missing code/action" }, { status: 400 });
     }
-    const snapshot = applyCollab(body.code, body.action, userId, userName, {
+    const snapshot = await applyCollab(body.code, body.action, userId, userName, {
       tracks: body.tracks,
       name: body.name,
       target: body.target,

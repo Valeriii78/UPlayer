@@ -1,27 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
+import { AdSlotName, creativeForSlot, normalizeLang } from "@/lib/ads-config";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Ad endpoint, as in the original (/api/ads?slot=…&lang=…). Returns a
- * creative for the requested slot. Empty until a real ad source is
- * configured — the client hides the slot when nothing is returned.
- *
- * Wire-up later: point `creative` at your ad network / admin-controlled
- * JSON. NEXT_PUBLIC_ADS_ENABLED=1 turns the slots on in the UI.
+ * Ad endpoint, as in the original (/api/ads?slot=…&lang=…). Returns the
+ * creative for the requested slot: a real ad when one is configured in
+ * ads-config.ts, otherwise the project-support banner (links to /donate).
+ * When nothing applies the creative is null and the client hides the slot.
  */
 
-const SLOTS = new Set(["library", "player", "search", "home-feed", "home-bottom"]);
+const SLOTS = new Set<AdSlotName>(["library", "player", "search", "home-feed", "home-bottom"]);
 
 export async function GET(request: NextRequest) {
-  const slot = request.nextUrl.searchParams.get("slot") ?? "";
+  const slot = (request.nextUrl.searchParams.get("slot") ?? "") as AdSlotName;
   if (!SLOTS.has(slot)) {
     return NextResponse.json({ error: "unknown slot" }, { status: 400 });
   }
 
-  // Placeholder: no live advertiser configured yet.
+  const lang = normalizeLang(request.nextUrl.searchParams.get("lang"));
+  const creative = creativeForSlot(slot, lang);
+
   return NextResponse.json(
-    { slot, creative: null },
-    { headers: { "Cache-Control": "no-store" } }
+    { slot, creative },
+    // short CDN cache — the creative rotates daily but should update within minutes
+    { headers: { "Cache-Control": "public, max-age=60, s-maxage=600, stale-while-revalidate=3600" } }
   );
 }

@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: NextRequest) {
   try {
     const body = (await request.json()) as { name?: string; host?: string; hostId?: string };
-    const snapshot = createRoom(
+    const snapshot = await createRoom(
       (body.name ?? "").slice(0, 40),
       (body.host ?? "").slice(0, 40) || "Гость",
       (body.hostId ?? "").slice(0, 64)

@@ -79,6 +79,8 @@ interface PlayerState {
   setSleepStart: (minutes: number | null) => void;
   /** delayed start at an exact wall-clock moment (alarm HH:MM) */
   setSleepStartAt: (ts: number | null) => void;
+  /** stop playback at an exact wall-clock moment (HH:MM) */
+  setSleepStopAt: (ts: number | null) => void;
   /** sleep timer: pause BOTH backends (YouTube iframe + HTML audio) */
   pauseForTimer: () => void;
   /** alarm/delayed start: resume current, restart the queue, or boot a fallback mix */
@@ -1020,6 +1022,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     setSleepStart: (minutes) =>
       set({ sleepStartAt: minutes ? Date.now() + minutes * 60_000 : null }),
     setSleepStartAt: (ts) => set({ sleepStartAt: ts }),
+    setSleepStopAt: (ts) => set({ sleepStopAt: ts }),
 
     pauseForTimer: () => {
       const s = get();

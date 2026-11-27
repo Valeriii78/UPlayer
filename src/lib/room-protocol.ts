@@ -52,6 +52,8 @@ export interface RoomSnapshot {
   code: string;
   name: string;
   host: string;
+  /** id of the host user — close-room rights are checked against it */
+  hostId: string;
   version: number;
   player: RoomPlayerState;
   queue: RoomEntry[];

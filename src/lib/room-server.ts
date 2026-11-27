@@ -1,17 +1,22 @@
 import { RoomAction, RoomEntry, RoomSnapshot, RoomUser } from "@/lib/room-protocol";
 import { Track } from "@/lib/types";
+import { kvGet, kvSet, kvSetIfAbsent } from "@/lib/room-store";
 
 /**
- * In-memory listen-together rooms (single server instance).
- * Anyone in the room can control playback — as in the original bot.
- * The server keeps the authoritative playback position; clients poll a
- * snapshot and correct local drift, so no websocket infra is required.
+ * Listen-together rooms: the server keeps the authoritative playback state;
+ * clients poll a snapshot and correct local drift, so no websocket infra is
+ * required. Anyone in the room can control playback — as in the original bot.
+ *
+ * State lives in the KV layer (Upstash Redis REST when configured, otherwise
+ * an in-memory Map for single-instance deployments) — see room-store.ts.
+ * Every accepted action rewrites the room blob; polling clients re-sync.
  */
 
 interface Room {
   code: string;
   name: string;
   host: string;
+  hostId: string;
   createdAt: number;
   version: number;
   player: {
@@ -27,29 +32,16 @@ interface Room {
 }
 
 const MAX_QUEUE = 100;
-const ROOM_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours idle
+const ROOM_TTL_S = 6 * 60 * 60; // 6 hours idle, refreshed on every write
+const CLOSED_TTL_S = 10 * 60; // closed rooms linger briefly so clients see the flag
 const USER_TTL_MS = 90 * 1000;
 
-// survive dev-server module reloads
-const store = globalThis as unknown as { __volnaRooms?: Map<string, Room> };
-const rooms: Map<string, Room> = store.__volnaRooms ?? new Map();
-store.__volnaRooms = rooms;
+const roomKey = (code: string) => `uplayer:room:${code}`;
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-function newCode(): string {
-  let code = "";
-  do {
-    code = Array.from({ length: 5 }, () => CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]).join("");
-  } while (rooms.has(code));
-  return code;
-}
-
-function purge(): void {
-  const now = Date.now();
-  for (const [code, room] of rooms) {
-    if (room.closed || now - room.createdAt > ROOM_TTL_MS) rooms.delete(code);
-  }
+function randomCode(length = 5): string {
+  return Array.from({ length }, () => CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]).join("");
 }
 
 function touchUser(room: Room, id: string, name: string): void {
@@ -75,6 +67,7 @@ function snapshot(room: Room): RoomSnapshot {
     code: room.code,
     name: room.name,
     host: room.host,
+    hostId: room.hostId,
     version: room.version,
     player: room.player,
     queue: room.queue,
@@ -83,28 +76,64 @@ function snapshot(room: Room): RoomSnapshot {
   };
 }
 
-export function createRoom(name: string, host: string, hostId: string): RoomSnapshot {
-  purge();
-  const room: Room = {
-    code: newCode(),
-    name: name || "UPlayer",
-    host: host || "Гость",
-    createdAt: Date.now(),
-    version: 1,
-    player: { track: null, isPlaying: false, position: 0, updatedAt: Date.now(), by: "" },
-    queue: [],
-    users: new Map(),
-    closed: false,
-  };
-  touchUser(room, hostId, host);
-  rooms.set(room.code, room);
-  return snapshot(room);
+/* --------------------------- load / save (KV) --------------------------- */
+
+function serialize(room: Room): string {
+  return JSON.stringify({ ...room, users: [...room.users.values()] });
 }
 
-export function getSnapshot(code: string, userId?: string, userName?: string): RoomSnapshot | null {
-  purge();
-  const room = rooms.get(code.toUpperCase());
-  if (!room || room.closed) return null;
+function deserialize(raw: string): Room | null {
+  try {
+    const parsed = JSON.parse(raw) as Omit<Room, "users"> & { users: RoomUser[] };
+    if (!parsed?.code) return null;
+    return { ...parsed, users: new Map((parsed.users ?? []).map((u) => [u.id, u])) };
+  } catch {
+    return null;
+  }
+}
+
+async function loadRoom(code: string): Promise<Room | null> {
+  const raw = await kvGet(roomKey(code.toUpperCase()));
+  return raw ? deserialize(raw) : null;
+}
+
+async function saveRoom(room: Room): Promise<void> {
+  await kvSet(roomKey(room.code), serialize(room), room.closed ? CLOSED_TTL_S : ROOM_TTL_S);
+}
+
+/* ------------------------------- actions ------------------------------- */
+
+export async function createRoom(name: string, host: string, hostId: string): Promise<RoomSnapshot> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = randomCode();
+    const room: Room = {
+      code,
+      name: name || "UPlayer",
+      host: host || "Гость",
+      hostId: hostId || "",
+      createdAt: Date.now(),
+      version: 1,
+      player: { track: null, isPlaying: false, position: 0, updatedAt: Date.now(), by: "" },
+      queue: [],
+      users: new Map(),
+      closed: false,
+    };
+    touchUser(room, hostId, host);
+    // NX guards against two instances allocating the same code concurrently
+    const ok = await kvSetIfAbsent(roomKey(code), serialize(room), ROOM_TTL_S);
+    if (ok) return snapshot(room);
+  }
+  throw new Error("could not allocate a room code");
+}
+
+export async function getSnapshot(
+  code: string,
+  userId?: string,
+  userName?: string
+): Promise<RoomSnapshot | null> {
+  const room = await loadRoom(code);
+  if (!room) return null;
+  if (room.closed) return snapshot(room); // let clients see the flag and leave cleanly
 
   // lazy auto-advance: the authoritative clock ran past the track end
   const p = room.player;
@@ -116,16 +145,21 @@ export function getSnapshot(code: string, userId?: string, userName?: string): R
   }
 
   if (userId) touchUser(room, userId, userName ?? "Гость");
+  await saveRoom(room);
   return snapshot(room);
 }
 
-export function applyAction(code: string, action: RoomAction, userId: string, userName: string): RoomSnapshot | null {
-  purge();
-  const room = rooms.get(code.toUpperCase());
+export async function applyAction(
+  code: string,
+  action: RoomAction,
+  userId: string,
+  userName: string
+): Promise<RoomSnapshot | null> {
+  const room = await loadRoom(code);
   if (!room) return null;
   if (room.closed) return snapshot(room);
 
-  const isHost = userId && userId === [...room.users.keys()][0];
+  const isHost = Boolean(userId) && userId === room.hostId;
 
   switch (action.type) {
     case "join":
@@ -209,9 +243,12 @@ export function applyAction(code: string, action: RoomAction, userId: string, us
       break;
     }
     case "close":
+      // keep the key briefly (CLOSED_TTL_S) so clients see the flag and leave cleanly
       if (isHost) room.closed = true;
       break;
   }
 
+  if (room.closed && action.type !== "close") return snapshot(room);
+  await saveRoom(room);
   return snapshot(room);
 }
