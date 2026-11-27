@@ -69,9 +69,13 @@ export async function stationsByTag(tag: string, limit = 25): Promise<Track[]> {
   return normalizeStations(data.stations ?? []);
 }
 
-/** Countries with the most stations, for the country filter. */
-export async function radioCountries(): Promise<RadioCountry[]> {
-  const data = await getJson<{ countries: RadioCountry[] }>("/api/radio/countries");
+/** Countries with the most stations, for the country filter.
+ *  `lang` localizes country names server-side (uk/ru, else English). */
+export async function radioCountries(lang?: string): Promise<RadioCountry[]> {
+  const data = await getJson<{ countries: RadioCountry[] }>(
+    "/api/radio/countries",
+    lang ? { lang } : undefined
+  );
   return data.countries ?? [];
 }
 

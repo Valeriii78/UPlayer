@@ -10,6 +10,11 @@ interface TelegramWebApp {
   disableVerticalSwipes?(): void;
   enableClosingConfirmation?(): void;
   colorScheme?: "dark" | "light";
+  /** stable (keyboard/resize-proof) height of the mini app viewport */
+  viewportStableHeight?: number;
+  viewportHeight?: number;
+  isExpanded?: boolean;
+  onEvent?(eventType: string, eventHandler: () => void): void;
   initDataUnsafe?: {
     user?: {
       id?: number;
@@ -48,6 +53,42 @@ export function initTelegram(): void {
   } catch {
     // non-fatal
   }
+  // Keep the app exactly inside the REAL Telegram viewport. `100dvh` lies in
+  // the Telegram webview (the tab bar of the client overlays part of it), so
+  // the bottom navigation ended up below the fold — invisible. Telegram
+  // exposes viewportStableHeight; we mirror it into a CSS variable that the
+  // app shell uses as its height (fallback: 100dvh in a plain browser).
+  const applyViewport = () => {
+    const h = typeof tg.viewportStableHeight === "number" && tg.viewportStableHeight > 0
+      ? tg.viewportStableHeight
+      : null;
+    if (h) {
+      try {
+        document.documentElement.style.setProperty("--tg-stable-h", `${h}px`);
+      } catch {
+        /* non-fatal */
+      }
+    }
+  };
+  applyViewport();
+  try {
+    tg.onEvent?.("viewportChanged", applyViewport);
+  } catch {
+    /* older clients — the first snapshot is already applied */
+  }
+}
+
+/** True inside a Telegram mini app (used to show TG-only affordances). */
+export function isTelegram(): boolean {
+  if (typeof window === "undefined") return false;
+  return Boolean(window.Telegram?.WebApp);
+}
+
+/** Hand the whole app to the system browser: background audio keeps playing
+ *  there (Telegram pauses webview media when the mini app is minimized). */
+export function openInBrowser(): void {
+  if (typeof window === "undefined") return;
+  openLink(window.location.href);
 }
 
 export function haptic(style: "light" | "medium" | "heavy" | "rigid" | "soft" = "light"): void {

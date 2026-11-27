@@ -1,4 +1,5 @@
 import { normalizeList, Track } from "@/lib/types";
+import { resolveLang, useSettings } from "@/lib/store/settings";
 
 /** Client-side data access: all requests go through our own /api/audius proxy. */
 
@@ -121,7 +122,59 @@ export const GENRE_LABELS: Record<string, string> = {
   "Soundtrack": "Саундтрек",
 };
 
-export function genreLabel(genre: string | null): string {
-  if (!genre) return "Без жанра";
-  return GENRE_LABELS[genre] ?? genre;
+/** Ukrainian genre labels — the UI language is selectable and a Ukrainian
+ *  interface must not show Russian genre names. Covers Audius genres plus the
+ *  English genres that reach the UI through the Apple chart / iTunes lookup. */
+export const GENRE_LABELS_UK: Record<string, string> = {
+  "Electronic": "Електронна",
+  "Electronica": "Електроніка",
+  "Hip-Hop/Rap": "Хіп-хоп",
+  "Hip-Hop": "Хіп-хоп",
+  "Rap": "Реп",
+  "Pop": "Поп",
+  "Traditional Pop": "Традиційний поп",
+  "Indie Pop": "Інді-поп",
+  "Rock": "Рок",
+  "Pop/Rock": "Поп-рок",
+  "Rock & Roll": "Рок-н-рол",
+  "Indie Rock": "Інді-рок",
+  "House": "Хаус",
+  "Deep House": "Діп-хаус",
+  "Techno": "Техно",
+  "Drum & Bass": "Драм-енд-бейс",
+  "Dubstep": "Дабстеп",
+  "Trap": "Треп",
+  "Lo-Fi": "Лоу-фай",
+  "Ambient": "Ембієнт",
+  "R&B/Soul": "R&B/Соул",
+  "Urban/R&B": "Міський R&B",
+  "Jazz": "Джаз",
+  "Classical": "Класична",
+  "Metal": "Метал",
+  "World": "Світова",
+  "Soundtrack": "Саундтрек",
+  "Dance": "Танцювальна",
+  "Alternative": "Альтернативна",
+  "Alternative Folk": "Альтернативний фолк",
+  "Indie": "Інді",
+  "Folk": "Фолк",
+  "Country": "Кантрі",
+  "Blues": "Блюз",
+  "Reggae": "Реґі",
+  "Disco": "Диско",
+  "Funk": "Фанк",
+  "Christian": "Християнська",
+  "Latin": "Латина",
+  "K-Pop": "К-поп",
+  "New Age": "Нью-ейдж",
+  "Easy Listening": "Естрадна",
+  "Children's Music": "Дитяча музика",
+  "Singer/Songwriter": "Авторська пісня",
+};
+
+export function genreLabel(genre: string | null, lang?: string): string {
+  const l = lang ?? resolveLang(useSettings.getState());
+  if (!genre) return l === "uk" ? "Без жанру" : "Без жанра";
+  const dict = l === "uk" ? GENRE_LABELS_UK : l === "ru" ? GENRE_LABELS : null;
+  return dict?.[genre] ?? genre;
 }

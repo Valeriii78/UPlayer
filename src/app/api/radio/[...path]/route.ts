@@ -39,7 +39,7 @@ export async function GET(
     }
 
     if (head === "countries") {
-      const countries = await radioCountries();
+      const countries = await radioCountries(sp.get("lang"));
       return NextResponse.json(
         { countries },
         { headers: { "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400" } }

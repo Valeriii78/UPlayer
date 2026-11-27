@@ -206,8 +206,8 @@ export interface RadioCountry {
 }
 
 /**
- * Russian labels for the countries our listeners actually pick — the API only
- * ships English names ("The Russian Federation"), which looks alien in a RU UI.
+ * Localized labels for the countries our listeners actually pick — the API only
+ * ships English names ("The Russian Federation"), which looks alien in a RU/UK UI.
  * Unknown codes fall back to the English name.
  */
 const COUNTRY_RU: Record<string, string> = {
@@ -225,12 +225,39 @@ const COUNTRY_RU: Record<string, string> = {
   IE: "Ирландия", LV: "Латвия", LT: "Литва", EE: "Эстония", CY: "Кипр",
 };
 
+/** Ukrainian labels — the UI language is selectable and a Ukrainian interface
+ *  must not show Russian country names. */
+const COUNTRY_UK: Record<string, string> = {
+  RU: "Росія", UA: "Україна", BY: "Білорусь", KZ: "Казахстан", UZ: "Узбекистан",
+  AZ: "Азербайджан", AM: "Вірменія", GE: "Грузія", MD: "Молдова", KG: "Киргизстан",
+  TJ: "Таджикистан", TM: "Туркменістан", US: "США", GB: "Велика Британія", DE: "Німеччина",
+  FR: "Франція", IT: "Італія", ES: "Іспанія", PL: "Польща", TR: "Туреччина",
+  BR: "Бразилія", MX: "Мексика", CA: "Канада", AU: "Австралія", NL: "Нідерланди",
+  BE: "Бельгія", AT: "Австрія", CH: "Швейцарія", SE: "Швеція", NO: "Норвегія",
+  DK: "Данія", FI: "Фінляндія", GR: "Греція", PT: "Португалія", CZ: "Чехія",
+  SK: "Словаччина", HU: "Угорщина", RO: "Румунія", BG: "Болгарія", RS: "Сербія",
+  HR: "Хорватія", IL: "Ізраїль", AE: "ОАЕ", SA: "Саудівська Аравія", EG: "Єгипет",
+  IN: "Індія", CN: "Китай", JP: "Японія", KR: "Південна Корея", TH: "Таїланд",
+  ID: "Індонезія", VN: "В'єтнам", AR: "Аргентина", CL: "Чилі", CO: "Колумбія",
+  IE: "Ірландія", LV: "Латвія", LT: "Литва", EE: "Естонія", CY: "Кіпр",
+};
+
+/** Label map for the UI language; null → keep the API's English names. */
+function countryLabelMap(lang?: string | null): Record<string, string> | null {
+  if (lang === "uk") return COUNTRY_UK;
+  if (lang === "ru") return COUNTRY_RU;
+  return null;
+}
+
 const countryStore = globalThis as unknown as { __volnaCountries?: { at: number; value: RadioCountry[] } | null };
 
-/** Countries with the most playable stations, for the radio country filter. */
-export async function radioCountries(): Promise<RadioCountry[]> {
+/** Countries with the most playable stations, for the radio country filter.
+ *  `lang` localizes the names ("uk" → українські, "ru" → русские, else English). */
+export async function radioCountries(lang?: string | null): Promise<RadioCountry[]> {
   const hit = countryStore.__volnaCountries;
-  if (hit && Date.now() - hit.at < TTL) return hit.value;
+  if (hit && Date.now() - hit.at < TTL) {
+    return relabelCountries(hit.value, lang);
+  }
 
   // same aggressive mirror rotation as the station endpoints — one dead
   // mirror must not blank out the whole country filter
@@ -247,7 +274,7 @@ export async function radioCountries(): Promise<RadioCountry[]> {
     .slice(0, 60)
     .map((c) => ({
       code: c.iso_3166_1!,
-      name: COUNTRY_RU[c.iso_3166_1!] ?? c.name!,
+      name: c.name!,
       stationcount: c.stationcount ?? 0,
     }));
 
@@ -258,7 +285,14 @@ export async function radioCountries(): Promise<RadioCountry[]> {
   } else {
     countryStore.__volnaCountries = null;
   }
-  return value;
+  return relabelCountries(value, lang);
+}
+
+/** Apply the per-language label map to a country list (cache stays neutral). */
+function relabelCountries(list: RadioCountry[], lang?: string | null): RadioCountry[] {
+  const labels = countryLabelMap(lang);
+  if (!labels) return list;
+  return list.map((c) => ({ ...c, name: labels[c.code] ?? c.name }));
 }
 
 /** Stations of one country, most popular first. */

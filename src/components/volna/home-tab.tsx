@@ -25,9 +25,9 @@ const TIME_RANGES: TimeRange[] = ["week", "month", "year"];
 
 const CHIP_GENRES = AUDIUS_GENRES.slice(0, 12);
 
-const COUNTRIES: Array<{ code: string; flag: string; name: string }> = [
+const COUNTRIES: Array<{ code: string; flag: string; name: string; nameUk?: string }> = [
   { code: "ua", flag: "🇺🇦", name: "Україна" },
-  { code: "ru", flag: "🇷🇺", name: "Россия" },
+  { code: "ru", flag: "🇷🇺", name: "Россия", nameUk: "Росія" },
   { code: "us", flag: "🇺🇸", name: "USA" },
   { code: "gb", flag: "🇬🇧", name: "UK" },
   { code: "de", flag: "🇩🇪", name: "Deutschland" },
@@ -37,7 +37,7 @@ const COUNTRIES: Array<{ code: string; flag: string; name: string }> = [
   { code: "it", flag: "🇮🇹", name: "Italia" },
   { code: "tr", flag: "🇹🇷", name: "Türkiye" },
   { code: "kz", flag: "🇰🇿", name: "Қазақстан" },
-  { code: "by", flag: "🇧🇾", name: "Беларусь" },
+  { code: "by", flag: "🇧🇾", name: "Беларусь", nameUk: "Білорусь" },
   { code: "az", flag: "🇦🇿", name: "Azərbaycan" },
 ];
 
@@ -138,7 +138,7 @@ export function HomeTab({ onOpenWave, onOpenProfile }: { onOpenWave: () => void;
     let cancelled = false;
     const seq = ++countrySeq.current;
     setCountryLoading(true);
-    fetch(`/api/apple/chart?country=${country}&limit=20&v=2`)
+    fetch(`/api/apple/chart?country=${country}&limit=20&v=3`)
       .then((r) => (r.ok ? r.json() : { tracks: [] }))
       .then((j: { tracks?: Track[]; updated?: string | null }) => {
         if (cancelled || seq !== countrySeq.current) return;
@@ -307,7 +307,7 @@ export function HomeTab({ onOpenWave, onOpenProfile }: { onOpenWave: () => void;
               key={c.code}
               active={chartCountry !== "auto" && country === c.code}
               onClick={() => settings.setChartCountry(c.code)}
-              label={`${c.flag} ${c.name}`}
+              label={`${c.flag} ${uiLang === "uk" && c.nameUk ? c.nameUk : c.name}`}
             />
           ))}
         </div>

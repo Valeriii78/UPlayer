@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast, Toaster } from "sonner";
-import { Heart, X } from "lucide-react";
+import { ExternalLink, Heart, X } from "lucide-react";
 import { TabBar, TabId } from "@/components/volna/tab-bar";
 import { HomeTab } from "@/components/volna/home-tab";
 import { SearchTab } from "@/components/volna/search-tab";
@@ -18,7 +18,7 @@ import { RoomScreen } from "@/components/volna/room-screen";
 import { usePlayer } from "@/lib/store/player";
 import { useLibrary } from "@/lib/store/library";
 import { normalizeLang, useSettings } from "@/lib/store/settings";
-import { getTgUser, initTelegram } from "@/lib/telegram";
+import { getTgUser, initTelegram, isTelegram, openInBrowser } from "@/lib/telegram";
 import { registerServiceWorker } from "@/lib/pwa";
 import { startBuildCheck } from "@/lib/build-check";
 import { peekPlaylistInvite } from "@/lib/deep-link";
@@ -131,7 +131,13 @@ export function AppShell() {
   };
 
   return (
-    <div className={cnApp()} lang={mounted && lang !== "auto" ? lang : undefined}>
+    <div
+      className={cnApp()}
+      lang={mounted && lang !== "auto" ? lang : undefined}
+      // Telegram webview: real viewport height (bottom nav stays visible);
+      // plain browsers: the --tg-stable-h var is unset → 100dvh fallback
+      style={{ height: "var(--tg-stable-h, 100dvh)" }}
+    >
       {/* Header */}
       <header className="relative z-20 shrink-0 border-b border-white/[0.05] bg-[#0B0B0F]/90 px-4 pb-3 pt-[max(14px,env(safe-area-inset-top))] backdrop-blur-xl">
         <div className="flex items-center justify-between">
@@ -149,17 +155,31 @@ export function AppShell() {
             </div>
           </div>
 
-          {mounted && likeCount > 0 && (
-            <div
-              className="flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-[12px] font-medium text-white/70"
-              title="В избранном · прослушиваний"
-            >
-              <Heart className="h-3.5 w-3.5 text-violet-400 fill-violet-400" />
-              {likeCount}
-              <span className="text-white/25">·</span>
-              <span className="tabular-nums">{totalPlays}</span>
-            </div>
-          )}
+          <div className="flex items-center gap-2">
+            {mounted && isTelegram() && (
+              <button
+                type="button"
+                onClick={() => openInBrowser()}
+                title="Открыть в браузере — музыка играет даже при свёрнутом Telegram"
+                aria-label="Открыть в браузере"
+                className="flex h-9 items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.04] px-3 text-[12px] font-medium text-white/70 transition-colors hover:text-white"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                <span className="hidden min-[380px]:inline">Браузер</span>
+              </button>
+            )}
+            {mounted && likeCount > 0 && (
+              <div
+                className="flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-[12px] font-medium text-white/70"
+                title="В избранном · прослушиваний"
+              >
+                <Heart className="h-3.5 w-3.5 text-violet-400 fill-violet-400" />
+                {likeCount}
+                <span className="text-white/25">·</span>
+                <span className="tabular-nums">{totalPlays}</span>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
@@ -238,5 +258,5 @@ export function AppShell() {
 }
 
 function cnApp(): string {
-  return "relative mx-auto flex h-[100dvh] max-w-[520px] flex-col overflow-hidden bg-[#0B0B0F] text-white sm:my-0 sm:border-x sm:border-white/[0.05]";
+  return "relative mx-auto flex max-w-[520px] flex-col overflow-hidden bg-[#0B0B0F] text-white sm:my-0 sm:border-x sm:border-white/[0.05]";
 }

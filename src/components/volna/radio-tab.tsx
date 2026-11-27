@@ -22,6 +22,7 @@ import { TimerCard } from "@/components/volna/timer-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLibrary } from "@/lib/store/library";
 import { usePlayer } from "@/lib/store/player";
+import { resolveLang, useSettings } from "@/lib/store/settings";
 import {
   RelaxScene,
   anySceneActive,
@@ -114,12 +115,14 @@ function StationsSection() {
 
   const registerStation = useLibrary((s) => s.registerStation);
   const current = usePlayer((s) => s.current);
+  // country names follow the UI language (uk/ru, else English)
+  const lang = useSettings((s) => resolveLang(s));
 
   useEffect(() => {
-    radioCountries()
+    radioCountries(lang)
       .then((c) => setCountries(c))
       .catch(() => undefined);
-  }, []);
+  }, [lang]);
 
   const load = useCallback(async (tagFilter: string, countryCode: string) => {
     setLoading(true);

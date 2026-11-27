@@ -192,6 +192,112 @@ export function onAudioReady(cb: (a: HTMLAudioElement) => void): void {
   else pending.push(cb);
 }
 
+// --- Media Session (lock screen / notification controls) --------------------
+
+function setMediaMetadata(track: Track | null): void {
+  if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+  try {
+    if (!track || typeof MediaMetadata === "undefined") {
+      navigator.mediaSession.metadata = null;
+      return;
+    }
+    const art = track.artworkLarge || track.artworkSmall || undefined;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: track.title || "UPlayer",
+      artist: track.artist || "",
+      album: track.album || "UPlayer",
+      artwork: art ? [{ src: art, sizes: "512x512", type: "image/jpeg" }] : [],
+    });
+  } catch {
+    /* non-fatal */
+  }
+}
+
+function setMediaPlaybackState(state: "playing" | "paused"): void {
+  if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+  try {
+    navigator.mediaSession.playbackState = state;
+  } catch {
+    /* non-fatal */
+  }
+}
+
+function resumeActiveBackend(): void {
+  const s = usePlayer.getState();
+  if (s.current?.source === "youtube") {
+    try {
+      ytOf()?.play();
+    } catch {
+      /* not created yet */
+    }
+  } else {
+    void getAudio()?.play().catch(() => undefined);
+  }
+}
+
+/** Lock-screen buttons (bluetooth headsets, Telegram player surface). */
+function bindMediaSessionHandlers(): void {
+  if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+  const guard = (fn: () => void) => () => {
+    try {
+      fn();
+    } catch {
+      /* non-fatal */
+    }
+  };
+  try {
+    navigator.mediaSession.setActionHandler(
+      "play",
+      guard(() => resumeActiveBackend())
+    );
+    navigator.mediaSession.setActionHandler(
+      "pause",
+      guard(() => {
+        const s = usePlayer.getState();
+        if (s.current?.source === "youtube") ytOf()?.pause();
+        else getAudio()?.pause();
+      })
+    );
+    navigator.mediaSession.setActionHandler(
+      "previoustrack",
+      guard(() => usePlayer.getState().prev())
+    );
+    navigator.mediaSession.setActionHandler(
+      "nexttrack",
+      guard(() => usePlayer.getState().next(true))
+    );
+    navigator.mediaSession.setActionHandler(
+      "seekto",
+      guard(() => {
+        /* fine seeking stays in-app; lock screen keeps play/pause/skip */
+      })
+    );
+  } catch {
+    /* unsupported action — fine */
+  }
+}
+
+/** Telegram (esp. iOS) freezes the webview on minimize and media stops.
+ *  Remember that we WERE playing and resume the active backend the moment
+ *  the app becomes visible again — the user never asked to pause. */
+function bindVisibilityResume(): void {
+  if (typeof document === "undefined") return;
+  let resumeOnVisible = false;
+  document.addEventListener("visibilitychange", () => {
+    const s = usePlayer.getState();
+    if (document.visibilityState === "hidden") {
+      resumeOnVisible = s.isPlaying;
+      return;
+    }
+    if (resumeOnVisible && !s.isPlaying && s.current && !s.sleepStopAt) {
+      resumeOnVisible = false;
+      resumeActiveBackend();
+    } else {
+      resumeOnVisible = false;
+    }
+  });
+}
+
 // --- YouTube IFrame backend (lazy: never touched during SSR) ---------------
 let ytCtl: YtController | null = null;
 
@@ -229,8 +335,14 @@ function bindEngine(
     a.addEventListener("durationchange", () => {
       if (Number.isFinite(a.duration)) set({ duration: a.duration });
     });
-    a.addEventListener("play", () => set({ isPlaying: true, error: null }));
-    a.addEventListener("pause", () => set({ isPlaying: false }));
+    a.addEventListener("play", () => {
+      set({ isPlaying: true, error: null });
+      setMediaPlaybackState("playing");
+    });
+    a.addEventListener("pause", () => {
+      set({ isPlaying: false });
+      setMediaPlaybackState("paused");
+    });
     a.addEventListener("error", () => {
       set({ isPlaying: false, error: "Не удалось загрузить трек" });
       // auto-advance after a beat so the wave never stalls
@@ -273,9 +385,11 @@ export const usePlayer = create<PlayerState>()((set, get) => {
         const d = yt.duration();
         if (d > 0) patch.duration = d;
         set(patch);
+        setMediaPlaybackState("playing");
       } else if (st === "paused") {
         ytListenAt = 0;
         set({ isPlaying: false });
+        setMediaPlaybackState("paused");
       } else if (st === "ended") {
         ytListenAt = 0;
         const s = get();
@@ -289,22 +403,40 @@ export const usePlayer = create<PlayerState>()((set, get) => {
         ytListenAt = 0;
         const s = get();
         const failed = s.current;
-        // the embed refused (blocked video / region) — play the kept 30s
-        // preview instead of skipping to the next song; the preview keeps the
-        // source it originally came from (Deezer preview stays «Deezer»)
-        if (failed?.previewFallback) {
-          const preview: Track = {
-            ...failed,
-            source: failed.previewFrom ?? "itunes",
-            streamUrl: failed.previewFallback,
-            previewOnly: true,
-            previewFallback: undefined,
-            noUpgrade: true,
-          };
-          const queue = s.queue.map((t) => (t.id === preview.id ? preview : t));
-          const index = Math.max(0, queue.findIndex((t) => t.id === preview.id));
-          set({ current: preview, queue, index, error: null });
-          startCurrent(preview);
+        // the embed refused (blocked video / region) — try a FULL match from
+        // our own sources instead of ever swapping to the 30-second preview
+        if (failed?.previewFallback && failed.title) {
+          void (async () => {
+            try {
+              const found = await searchTracks(`${failed.artist} ${failed.title}`, 5);
+              const hit = found.find(
+                (f) => f.streamUrl && f.source !== "itunes" && f.source !== "deezer" && !f.live
+              );
+              if (hit && usePlayer.getState().current?.id === failed.id) {
+                const upgraded: Track = {
+                  ...failed,
+                  source: hit.source,
+                  nativeId: hit.nativeId ?? failed.nativeId,
+                  streamUrl: hit.streamUrl,
+                  duration: hit.duration || failed.duration,
+                  previewOnly: false,
+                  previewFallback: undefined,
+                };
+                const queue = s.queue.map((t) => (t.id === upgraded.id ? upgraded : t));
+                const index = Math.max(0, queue.findIndex((t) => t.id === upgraded.id));
+                set({ current: upgraded, queue, index, error: null });
+                startCurrent(upgraded);
+                return;
+              }
+            } catch {
+              /* fall through to error + next */
+            }
+            set({ isPlaying: false, error: "Не удалось загрузить трек" });
+            setTimeout(() => {
+              const st2 = get();
+              if (st2.error && st2.current) st2.next(true);
+            }, 2500);
+          })();
           return;
         }
         set({ isPlaying: false, error: "Не удалось загрузить трек" });
@@ -438,19 +570,34 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       }
     }
 
+    // no full source from the render/match pipeline — before ever letting the
+    // 30-second preview become the FINAL track, look for a full match in our
+    // own sources (Audius, Archive, Jamendo…). The user asked for full
+    // compositions only: a preview may bridge loading, never end the song.
+    if (upgradeable && track.title) {
+      const found = await searchTracks(`${track.artist} ${track.title}`, 5).catch(() => [] as Track[]);
+      const hit = found.find(
+        (f) => f.streamUrl && f.source !== "itunes" && f.source !== "deezer" && !f.live
+      );
+      if (hit) {
+        return {
+          ...track,
+          source: hit.source,
+          nativeId: hit.nativeId ?? track.nativeId,
+          streamUrl: hit.streamUrl,
+          duration: hit.duration || track.duration,
+          previewOnly: false,
+          previewFallback: track.streamUrl || undefined,
+          previewFrom: track.source,
+        };
+      }
+    }
+    // last resort: the preview still bridges the wait while the server render
+    // runs in the background and swaps in place when it lands
     if (track.streamUrl) return track;
     if (track.source === "archive" && track.archiveIdentifier) {
       const info = await resolveArchivePlayback(track.archiveIdentifier);
       return { ...track, streamUrl: info.streamUrl, duration: info.duration || track.duration };
-    }
-    // Preview rows without a resolved preview (or when the embed refused):
-    // play the best match from our own full-track sources instead of failing.
-    if (upgradeable && track.title) {
-      const found = await searchTracks(`${track.artist} ${track.title}`, 3).catch(() => [] as Track[]);
-      const hit = found[0];
-      if (hit?.streamUrl) {
-        return { ...track, streamUrl: hit.streamUrl, duration: hit.duration || track.duration, previewOnly: false };
-      }
     }
     return track;
   };
@@ -540,6 +687,8 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       fullPreparing: false,
       fullReady: false,
     });
+    // lock screen / notification: title, artist, artwork (Telegram surface too)
+    setMediaMetadata(track);
     useLibrary.getState().registerPlay(track);
     // keep the queue alive: never dead-end on the last/only track
     autoExtendQueue(track);
@@ -934,3 +1083,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
 if (typeof window !== "undefined") {
   (window as unknown as { __volnaPlayer?: typeof usePlayer }).__volnaPlayer = usePlayer;
 }
+
+// lock-screen controls + auto-resume after Telegram backgrounds the webview
+bindMediaSessionHandlers();
+bindVisibilityResume();
