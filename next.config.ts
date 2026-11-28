@@ -29,6 +29,16 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // CryptAPI callback-domain verification reads /.well-known/cryptapi-verification.txt;
+  // the token lives in CRYPTAPI_VERIFICATION_TOKEN, so serve it from a route.
+  async rewrites() {
+    return [
+      {
+        source: "/.well-known/cryptapi-verification.txt",
+        destination: "/api/donate/crypto/verify",
+      },
+    ];
+  },
 };
 
 export default nextConfig;
