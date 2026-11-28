@@ -9,7 +9,7 @@
  */
 
 export interface DonateOption {
-  id: "stars" | "monobank" | "card" | "crypto";
+  id: "stars" | "card" | "crypto";
   icon: "stars" | "card" | "crypto";
   label: string;
   descRu: string;
@@ -24,14 +24,6 @@ export const DONATE_OPTIONS: DonateOption[] = [
     label: "Telegram Stars",
     descRu: "Донат прямо в Telegram — без карт и реквизитов",
     descUa: "Донат просто в Telegram — без карток і реквізитів",
-  },
-  {
-    id: "monobank",
-    icon: "card",
-    label: "Monobank jar / Банка",
-    descRu: "Быстрый перевод по ссылке на банку",
-    descUa: "Швидкий переказ за посиланням на банку",
-    url: "",
   },
   {
     id: "card",

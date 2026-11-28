@@ -23,9 +23,22 @@ export interface AdCreative {
   frameUrl?: string;
 }
 
-/* Real creatives per slot — empty until an advertiser is wired in.
- * Rotation is day-based: index = day % list.length. */
-const REAL_CREATIVES: Partial<Record<AdSlotName, AdCreative[]>> = {};
+/* Real creatives per slot — rotation is day-based: index = day % list.length.
+ * The house creative is the project's own self-promo banner (black + #EED202,
+ * Russian copy, /public/ads/u-player-house.html). Replace it with an
+ * advertiser entry when a real campaign is sold — it wins over the fallback. */
+const HOUSE_AD: AdCreative = {
+  kind: "frame",
+  frameUrl: "/ads/u-player-house.html",
+  title: "U-Player — Твоя музыка. Твой поток.",
+  linkUrl: "https://github.com/Valeriii78/UPlayer",
+};
+
+const REAL_CREATIVES: Partial<Record<AdSlotName, AdCreative[]>> = {
+  "home-feed": [HOUSE_AD],
+  "home-bottom": [HOUSE_AD],
+  player: [HOUSE_AD],
+};
 
 /** Slots that fall back to the project-support banner. */
 const DONATE_SLOTS: ReadonlySet<AdSlotName> = new Set(["home-feed", "home-bottom", "player"]);
