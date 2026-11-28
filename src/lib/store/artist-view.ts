@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import type { ArtistInfo } from "@/components/volna/artist-sheet";
+import type { ArtistInfo } from "@/components/uplayer/artist-sheet";
 
 /**
  * Global artist-card opener — lets any screen (track actions, full player,

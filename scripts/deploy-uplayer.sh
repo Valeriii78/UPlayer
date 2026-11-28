@@ -1,5 +1,5 @@
 #!/bin/bash
-# VOLNA deploy: production build + static copy + restart.
+# UPlayer deploy: production build + static copy + restart.
 # IMPORTANT: `next build` with output:standalone does NOT copy .next/static
 # and public/ into .next/standalone — without this all CSS/JS/icons 404
 # through the preview gateway and the app renders unstyled (broken client).
@@ -36,7 +36,7 @@ done
 # binary to the real project root.
 mkdir -p /home/z/my-project/data/audio-cache
 
-nohup bash -c 'NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 VOLNA_AUDIO_DIR=/home/z/my-project/data/audio-cache VOLNA_YTDLP=/home/z/my-project/bin/yt-dlp bun .next/standalone/server.js' > prod.log 2>&1 &
+nohup bash -c 'NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 UPLAYER_AUDIO_DIR=/home/z/my-project/data/audio-cache UPLAYER_YTDLP=/home/z/my-project/bin/yt-dlp bun .next/standalone/server.js' > prod.log 2>&1 &
 sleep 3
 
 echo "--- health checks ---"
@@ -49,4 +49,4 @@ curl -s -o /dev/null -w "home: %{http_code}\n" http://localhost:3000/
 CSS=$(ls .next/static/chunks/*.css | head -1 | xargs basename)
 curl -s -o /dev/null -w "css:  %{http_code} (%{url_effective})\n" "http://localhost:3000/_next/static/chunks/$CSS"
 curl -s -o /dev/null -w "chart: %{http_code}\n" "http://localhost:3000/api/apple/chart?country=ua&limit=3"
-echo "VOLNA is up on :3000 (production standalone)"
+echo "UPlayer is up on :3000 (production standalone)"

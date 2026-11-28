@@ -10,9 +10,9 @@ import { probeSoundCloud, searchSoundCloud, soundCloudPopular } from "@/lib/soun
 import { deezerChart, searchDeezer, searchDeezerArtist } from "@/lib/deezer-client";
 import { probeYoutube, searchYoutube } from "@/lib/youtube-client";
 import { resolveLink } from "@/lib/resolve-link";
-import { TrackRow } from "@/components/volna/track-row";
-import { ArtistSheet, ArtistInfo } from "@/components/volna/artist-sheet";
-import { Artwork } from "@/components/volna/artwork";
+import { TrackRow } from "@/components/uplayer/track-row";
+import { ArtistSheet, ArtistInfo } from "@/components/uplayer/artist-sheet";
+import { Artwork } from "@/components/uplayer/artwork";
 import { Skeleton } from "@/components/ui/skeleton";
 import { haptic } from "@/lib/telegram";
 import { useSettings } from "@/lib/store/settings";
@@ -22,7 +22,7 @@ import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 const SUGGESTIONS = [...AUDIUS_GENRES.slice(0, 6), "lofi beats", "summer mix"];
-const HISTORY_KEY = "volna-search-history";
+const HISTORY_KEY = "uplayer-search-history";
 
 /**
  * One query — all connected sources. Per-source counters («Все · 31 /
@@ -91,7 +91,9 @@ export function SearchTab() {
     probeSoundCloud().then((on) => !cancelled && setScOn(on)).catch(() => undefined);
     probeYoutube().then((on) => !cancelled && setYtOn(on)).catch(() => undefined);
     try {
-      const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? "[]") as string[];
+      const saved = JSON.parse(
+        localStorage.getItem(HISTORY_KEY) ?? localStorage.getItem("volna-search-history") ?? "[]"
+      ) as string[];
       if (Array.isArray(saved)) setHistory(saved.slice(0, 8));
     } catch {
       // ignore broken history

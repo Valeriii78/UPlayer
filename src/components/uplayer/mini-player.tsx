@@ -3,7 +3,7 @@
 import { Heart, Pause, Play, SkipForward } from "lucide-react";
 import { usePlayer } from "@/lib/store/player";
 import { useLibrary } from "@/lib/store/library";
-import { Artwork } from "@/components/volna/artwork";
+import { Artwork } from "@/components/uplayer/artwork";
 import { haptic } from "@/lib/telegram";
 import { cn } from "@/lib/utils";
 

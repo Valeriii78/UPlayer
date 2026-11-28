@@ -4,7 +4,7 @@
  * Docs: https://docs.audius.org/api/
  */
 
-export const AUDIUS_APP_NAME = "VolnaFreeMusic";
+export const AUDIUS_APP_NAME = "UPlayer";
 
 const FALLBACK_HOSTS = [
   "https://discoveryprovider.audius.co",

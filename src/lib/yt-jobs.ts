@@ -47,14 +47,15 @@ const JOB_TIMEOUT_MS = 180_000;
 const SOURCE_TIMEOUT_MS = 90_000;
 /** Search sources, in order. scsearch (SoundCloud) downloads fine from
  *  datacenter IPs; ytsearch often needs cookies there, so it is the fallback.
- *  Override with VOLNA_FULL_SOURCES="yt,sc". */
+ *  Override with UPLAYER_FULL_SOURCES="yt,sc". */
 function sourceOrder(): string[] {
-  const raw = (process.env.VOLNA_FULL_SOURCES || "sc,yt").toLowerCase();
+  const raw = (process.env.UPLAYER_FULL_SOURCES || process.env.VOLNA_FULL_SOURCES || "sc,yt").toLowerCase();
   return raw.split(",").map((s) => s.trim()).filter((s) => s === "sc" || s === "yt");
 }
 
 function cacheDir(): string {
   return (
+    process.env.UPLAYER_AUDIO_DIR ||
     process.env.VOLNA_AUDIO_DIR ||
     // serverless (Vercel): the deploy FS is read-only, only /tmp is writable
     (process.env.VERCEL ? "/tmp/uplayer-audio" : path.join(process.cwd(), "data", "audio-cache"))
@@ -62,7 +63,8 @@ function cacheDir(): string {
 }
 
 function ytdlpBin(): string {
-  const bin = process.env.VOLNA_YTDLP || path.join(process.cwd(), "bin", "yt-dlp");
+  const bin = process.env.UPLAYER_YTDLP ||
+    process.env.VOLNA_YTDLP || path.join(process.cwd(), "bin", "yt-dlp");
   try {
     // file tracing may lose the exec bit in serverless bundles
     if (existsSync(bin)) void fs.chmod(bin, 0o755).catch(() => undefined);
@@ -176,8 +178,8 @@ interface Registry {
 }
 
 // survive Next.js dev-mode HMR; in production standalone there is a single process
-const g = globalThis as unknown as { __volnaFullJobs?: Registry };
-const reg: Registry = (g.__volnaFullJobs ??= { jobs: new Map(), queue: [], running: 0 });
+const g = globalThis as unknown as { __uplayerFullJobs?: Registry };
+const reg: Registry = (g.__uplayerFullJobs ??= { jobs: new Map(), queue: [], running: 0 });
 
 function pump(): void {
   while (reg.running < MAX_RUNNING && reg.queue.length > 0) {

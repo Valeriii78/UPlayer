@@ -1,7 +1,8 @@
 "use client";
 
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { renamedKeyStorage } from "@/lib/persist-storage";
 
 export type Lang =
   | "ru" | "en" | "az" | "uk" | "de" | "fr" | "es" | "it" | "tr"
@@ -94,7 +95,7 @@ export const useSettings = create<SettingsState>()(
       setHidePreviews: (hidePreviews) => set({ hidePreviews }),
     }),
     {
-      name: "volna-settings",
+      name: "uplayer-settings", storage: createJSONStorage(() => renamedKeyStorage("uplayer-settings", ["volna-settings"])),
       version: 2,
       // v1 stored a "theme" choice; the light theme produced unreadable
       // contrast, so the app is a single dark theme now — drop the key.

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Clock, Download, Heart, ListMusic, Music, Trophy } from "lucide-react";
 import { Track } from "@/lib/types";
-import { TrackRow } from "@/components/volna/track-row";
+import { TrackRow } from "@/components/uplayer/track-row";
 import { useLibrary } from "@/lib/store/library";
 import { offlineList, offlineQuota, OfflineEntry } from "@/lib/offline-store";
 import { usePlayer } from "@/lib/store/player";

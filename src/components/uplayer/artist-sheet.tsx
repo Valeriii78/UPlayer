@@ -14,8 +14,8 @@ import {
 } from "@/lib/deezer-client";
 import { httpsify } from "@/lib/deezer-suggest";
 import { findArtistTracks, mergeArtistCatalog } from "@/lib/artist-tracks";
-import { TrackRow } from "@/components/volna/track-row";
-import { Artwork } from "@/components/volna/artwork";
+import { TrackRow } from "@/components/uplayer/track-row";
+import { Artwork } from "@/components/uplayer/artwork";
 import { usePlayer } from "@/lib/store/player";
 import { useArtistView } from "@/lib/store/artist-view";
 import { haptic } from "@/lib/telegram";
@@ -215,7 +215,7 @@ export function ArtistSheet({
           </button>
         </div>
 
-        <div className="volna-scroll flex-1 overflow-y-auto px-4 pb-6">
+        <div className="uplayer-scroll flex-1 overflow-y-auto px-4 pb-6">
           {loading && (
             <div className="flex items-center justify-center gap-2 py-10 text-[13px] text-white/50">
               <Loader2 className="h-4 w-4 animate-spin" />

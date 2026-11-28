@@ -180,7 +180,7 @@ function getAudio(): HTMLAudioElement | null {
     audio.preload = "auto";
     // NOTE: no crossOrigin — the stream redirects to a CDN that does not send
     // CORS headers, and we do not analyse samples via Web Audio API.
-    (window as unknown as { __volnaAudio?: HTMLAudioElement }).__volnaAudio = audio;
+    (window as unknown as { __uplayerAudio?: HTMLAudioElement }).__uplayerAudio = audio;
     // resolve any queued consumers (store bound before hydration)
     while (pending.length) pending.shift()?.(audio);
   }
@@ -1082,9 +1082,9 @@ export const usePlayer = create<PlayerState>()((set, get) => {
   };
 });
 
-// diagnostics/testing hook (same pattern as __volnaAudio)
+// diagnostics/testing hook (same pattern as __uplayerAudio)
 if (typeof window !== "undefined") {
-  (window as unknown as { __volnaPlayer?: typeof usePlayer }).__volnaPlayer = usePlayer;
+  (window as unknown as { __uplayerPlayer?: typeof usePlayer }).__uplayerPlayer = usePlayer;
 }
 
 // lock-screen controls + auto-resume after Telegram backgrounds the webview

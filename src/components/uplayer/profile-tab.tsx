@@ -9,7 +9,7 @@ import { useT } from "@/lib/i18n";
 import { BUILD_STAMP } from "@/lib/build-info";
 import { doneCount, useAchievements } from "@/lib/achievements";
 import { getTgUser, haptic, openLink } from "@/lib/telegram";
-import { SettingsSheet } from "@/components/volna/settings-sheet";
+import { SettingsSheet } from "@/components/uplayer/settings-sheet";
 import { cn } from "@/lib/utils";
 
 function fmtHours(seconds: number): string {

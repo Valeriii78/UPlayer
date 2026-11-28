@@ -95,8 +95,8 @@ async function getJsonOnce<T>(url: string, timeoutMs: number): Promise<T> {
   const res = await fetch(url, {
     headers: {
       Accept: "application/json",
-      "LRCLIB-User-Agent": "Volna Web (https://volna.local)",
-      "User-Agent": "Volna Web/1.0 (https://volna.local)",
+      "LRCLIB-User-Agent": "UPlayer Web (https://github.com/Valeriii78/UPlayer)",
+      "User-Agent": "UPlayer Web/1.0 (https://github.com/Valeriii78/UPlayer)",
     },
     signal: AbortSignal.timeout(timeoutMs),
     cache: "no-store",

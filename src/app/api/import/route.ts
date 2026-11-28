@@ -147,7 +147,7 @@ async function importYoutube(listId: string): Promise<{ name: string; tracks: Tr
 
 async function importAudius(url: URL, slug: string): Promise<{ name: string; tracks: Track[] }> {
   const host = url.hostname === "audius.co" ? "https://discoveryprovider.audius.co" : `https://${url.hostname}`;
-  const res = await fetch(`${host}/v1/playlists/${slug}/tracks?app_name=volna`, {
+  const res = await fetch(`${host}/v1/playlists/${slug}/tracks?app_name=UPlayer`, {
     signal: AbortSignal.timeout(12000),
     headers: { Accept: "application/json" },
   });

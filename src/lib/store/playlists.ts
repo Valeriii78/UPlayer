@@ -1,7 +1,8 @@
 "use client";
 
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { renamedKeyStorage } from "@/lib/persist-storage";
 import { Track } from "@/lib/types";
 import { pushCollab } from "@/lib/collab-client";
 import { CollabSnapshot } from "@/lib/collab-server";
@@ -171,6 +172,6 @@ export const usePlaylists = create<PlaylistsState>()(
         }
       },
     }),
-    { name: "volna-playlists", version: 1 }
+    { name: "uplayer-playlists", storage: createJSONStorage(() => renamedKeyStorage("uplayer-playlists", ["volna-playlists"])), version: 1 }
   )
 );

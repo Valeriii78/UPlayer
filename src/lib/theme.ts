@@ -5,7 +5,7 @@ import { useSettings, type ThemeChoice } from "@/lib/store/settings";
 
 type Resolved = "dark" | "light";
 
-const THEME_EVENT = "volna:theme";
+const THEME_EVENT = "uplayer:theme";
 
 /** Telegram's colorScheme, cached so useResolvedTheme can react to it. */
 let tgScheme: Resolved = "dark";

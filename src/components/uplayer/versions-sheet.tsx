@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Loader2, Music4, X } from "lucide-react";
 import { Track } from "@/lib/types";
 import { findOtherVersions } from "@/lib/versions";
-import { TrackRow } from "@/components/volna/track-row";
+import { TrackRow } from "@/components/uplayer/track-row";
 import { useT } from "@/lib/i18n";
 
 /**
@@ -90,7 +90,7 @@ export function VersionsSheet({
               </button>
             </div>
 
-            <div className="volna-scroll max-h-[52vh] overflow-y-auto px-2 pb-2">
+            <div className="uplayer-scroll max-h-[52vh] overflow-y-auto px-2 pb-2">
               {loading ? (
                 <div className="flex items-center justify-center gap-2 py-10 text-[13px] text-white/50">
                   <Loader2 className="h-4 w-4 animate-spin" />

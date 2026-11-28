@@ -8,8 +8,8 @@
  * the YouTube iframe cannot be captured as a file.
  *
  * Two backends, tried in order (either alone is enough):
- *   1) IndexedDB «volna-offline» (primary, best capacity)
- *   2) Cache Storage «volna-offline-v1» (fallback — some Telegram webviews
+ *   1) IndexedDB «uplayer-offline» (primary, best capacity)
+ *   2) Cache Storage «uplayer-offline-v1» (fallback — some Telegram webviews
  *      restrict IndexedDB entirely, which read as «оффлайн не качается»)
  * Records are merged in offlineList(), so a track saved via either backend
  * shows up in Библиотека → Офлайн.
@@ -17,11 +17,11 @@
 
 import { Track } from "@/lib/types";
 
-const DB_NAME = "volna-offline";
+const DB_NAME = "uplayer-offline";
 const STORE = "tracks";
 const VERSION = 1;
-const CACHE_NAME = "volna-offline-v1";
-const CACHE_PREFIX = "/__volna_offline/";
+const CACHE_NAME = "uplayer-offline-v1";
+const CACHE_PREFIX = "/__uplayer_offline/";
 
 interface OfflineRecord {
   id: string;
@@ -77,7 +77,7 @@ function cachePut(rec: OfflineRecord): Promise<void> {
         "Content-Type": rec.blob.type || "audio/mpeg",
         "Content-Length": String(rec.size),
         // header values must be latin-1 — encode the JSON payload
-        "X-Volna-Offline-Meta": encodeURIComponent(meta),
+        "X-UPlayer-Offline-Meta": encodeURIComponent(meta),
       },
     });
     return c.put(cacheUrl(rec.id), res).then(() => undefined);
@@ -89,7 +89,7 @@ async function cacheGetRecord(id: string): Promise<OfflineRecord | null> {
     const c = await cacheStore();
     const res = await c.match(cacheUrl(id));
     if (!res) return null;
-    const metaRaw = res.headers.get("X-Volna-Offline-Meta") ?? "";
+    const metaRaw = res.headers.get("X-UPlayer-Offline-Meta") ?? "";
     const meta = JSON.parse(decodeURIComponent(metaRaw)) as {
       track: OfflineRecord["track"];
       size: number;

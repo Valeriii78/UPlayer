@@ -249,12 +249,12 @@ function countryLabelMap(lang?: string | null): Record<string, string> | null {
   return null;
 }
 
-const countryStore = globalThis as unknown as { __volnaCountries?: { at: number; value: RadioCountry[] } | null };
+const countryStore = globalThis as unknown as { __uplayerCountries?: { at: number; value: RadioCountry[] } | null };
 
 /** Countries with the most playable stations, for the radio country filter.
  *  `lang` localizes the names ("uk" → українські, "ru" → русские, else English). */
 export async function radioCountries(lang?: string | null): Promise<RadioCountry[]> {
-  const hit = countryStore.__volnaCountries;
+  const hit = countryStore.__uplayerCountries;
   if (hit && Date.now() - hit.at < TTL) {
     return relabelCountries(hit.value, lang);
   }
@@ -281,9 +281,9 @@ export async function radioCountries(lang?: string | null): Promise<RadioCountry
   // an empty answer is a temporary upstream failure, not a fact about the
   // world — never pin it in the cache, retry on the next request instead
   if (value.length > 0) {
-    countryStore.__volnaCountries = { at: Date.now(), value };
+    countryStore.__uplayerCountries = { at: Date.now(), value };
   } else {
-    countryStore.__volnaCountries = null;
+    countryStore.__uplayerCountries = null;
   }
   return relabelCountries(value, lang);
 }

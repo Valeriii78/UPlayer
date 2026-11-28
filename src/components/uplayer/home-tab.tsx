@@ -5,9 +5,9 @@ import { Flame, Globe, History, Play, RefreshCcw, RadioTower, Sparkles, Trophy, 
 import { Track } from "@/lib/types";
 import { AUDIUS_GENRES, fetchTrending, fetchUnderground, genreLabel } from "@/lib/audius-client";
 import { topStations } from "@/lib/radio-client";
-import { TrackRow } from "@/components/volna/track-row";
-import { Artwork } from "@/components/volna/artwork";
-import { AdSlot } from "@/components/volna/ad-slot";
+import { TrackRow } from "@/components/uplayer/track-row";
+import { Artwork } from "@/components/uplayer/artwork";
+import { AdSlot } from "@/components/uplayer/ad-slot";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePlayer } from "@/lib/store/player";
 import { useLibrary } from "@/lib/store/library";

@@ -111,7 +111,7 @@ export function LyricsSheet({
         </button>
       </div>
 
-      <div ref={listRef} className="volna-scroll flex-1 overflow-y-auto px-6 pb-10 pt-4">
+      <div ref={listRef} className="uplayer-scroll flex-1 overflow-y-auto px-6 pb-10 pt-4">
         {!fresh && (
           <div className="flex items-center justify-center gap-2 py-16 text-[13px] text-white/45">
             <Loader2 className="h-4 w-4 animate-spin" />

@@ -3,18 +3,18 @@
 import { useEffect, useState } from "react";
 import { toast, Toaster } from "sonner";
 import { ExternalLink, Heart, X } from "lucide-react";
-import { TabBar, TabId } from "@/components/volna/tab-bar";
-import { HomeTab } from "@/components/volna/home-tab";
-import { SearchTab } from "@/components/volna/search-tab";
-import { WaveTab } from "@/components/volna/wave-tab";
-import { RadioTab } from "@/components/volna/radio-tab";
-import { LibraryTab } from "@/components/volna/library-tab";
-import { PlaylistsTab } from "@/components/volna/playlists-tab";
-import { ProfileTab } from "@/components/volna/profile-tab";
-import { MiniPlayer } from "@/components/volna/mini-player";
-import { FullPlayer } from "@/components/volna/full-player";
-import { GlobalArtistSheet } from "@/components/volna/artist-sheet";
-import { RoomScreen } from "@/components/volna/room-screen";
+import { TabBar, TabId } from "@/components/uplayer/tab-bar";
+import { HomeTab } from "@/components/uplayer/home-tab";
+import { SearchTab } from "@/components/uplayer/search-tab";
+import { WaveTab } from "@/components/uplayer/wave-tab";
+import { RadioTab } from "@/components/uplayer/radio-tab";
+import { LibraryTab } from "@/components/uplayer/library-tab";
+import { PlaylistsTab } from "@/components/uplayer/playlists-tab";
+import { ProfileTab } from "@/components/uplayer/profile-tab";
+import { MiniPlayer } from "@/components/uplayer/mini-player";
+import { FullPlayer } from "@/components/uplayer/full-player";
+import { GlobalArtistSheet } from "@/components/uplayer/artist-sheet";
+import { RoomScreen } from "@/components/uplayer/room-screen";
 import { usePlayer } from "@/lib/store/player";
 import { useLibrary } from "@/lib/store/library";
 import { normalizeLang, useSettings } from "@/lib/store/settings";
@@ -100,7 +100,7 @@ export function AppShell() {
       }
     };
     const id = setInterval(tick, 1000);
-    const a = (window as unknown as { __volnaAudio?: HTMLAudioElement }).__volnaAudio;
+    const a = (window as unknown as { __uplayerAudio?: HTMLAudioElement }).__uplayerAudio;
     a?.addEventListener("timeupdate", tick);
     const onVisible = () => {
       if (document.visibilityState === "visible") tick();
@@ -197,7 +197,7 @@ export function AppShell() {
 
       {/* Scrollable content */}
       <main
-        className="volna-scroll relative flex-1 overflow-y-auto overscroll-contain pb-[148px] pt-4"
+        className="uplayer-scroll relative flex-1 overflow-y-auto overscroll-contain pb-[148px] pt-4"
         aria-live="off"
       >
         <div className={tab === "home" ? "block" : "hidden"}>
@@ -236,7 +236,7 @@ export function AppShell() {
               <X className="h-[18px] w-[18px]" />
             </button>
           </div>
-          <div className="volna-scroll flex-1 overflow-y-auto pb-[120px]">
+          <div className="uplayer-scroll flex-1 overflow-y-auto pb-[120px]">
             <WaveTab startSignal={waveSignal} />
           </div>
         </div>

@@ -24,8 +24,8 @@ import { startArtistRadio, startSimilarMix } from "@/lib/mix";
 import { downloadUrlOf, fullTrackEligible, waitForFullUrl } from "@/lib/fulltrack";
 import { openLink, haptic } from "@/lib/telegram";
 import { useT } from "@/lib/i18n";
-import { Artwork } from "@/components/volna/artwork";
-import { VersionsSheet } from "@/components/volna/versions-sheet";
+import { Artwork } from "@/components/uplayer/artwork";
+import { VersionsSheet } from "@/components/uplayer/versions-sheet";
 import { cn } from "@/lib/utils";
 
 /** Sources whose stream is a direct downloadable file. */
@@ -324,7 +324,7 @@ export function TrackSheet({ track, queue, open, onClose }: { track: Track; queu
               </button>
             </div>
 
-            <div className="max-h-[52vh] overflow-y-auto volna-scroll px-2 pb-2">
+            <div className="max-h-[52vh] overflow-y-auto uplayer-scroll px-2 pb-2">
               {rows
                 .filter((r) => !r.hidden)
                 .map(({ icon: Icon, label, desc, onClick }) => (

@@ -76,10 +76,10 @@ export function startBuildCheck(): void {
   // build and got a 404 → the SW wiped the caches and asks us to reload.
   // sessionStorage guard keeps a broken deploy from reload-looping.
   navigator.serviceWorker?.addEventListener("message", (event) => {
-    if (event.data?.type !== "volna-stale-build") return;
+    if (event.data?.type !== "uplayer-stale-build") return;
     try {
-      if (sessionStorage.getItem("volna-stale-reloaded") === "1") return;
-      sessionStorage.setItem("volna-stale-reloaded", "1");
+      if (sessionStorage.getItem("uplayer-stale-reloaded") === "1") return;
+      sessionStorage.setItem("uplayer-stale-reloaded", "1");
     } catch {
       // private mode — reload anyway, the SW guard is best effort
     }

@@ -1,7 +1,8 @@
 "use client";
 
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { renamedKeyStorage } from "@/lib/persist-storage";
 import { Track } from "@/lib/types";
 import { hapticSuccess } from "@/lib/telegram";
 
@@ -214,7 +215,8 @@ export const useLibrary = create<LibraryState>()(
       },
     }),
     {
-      name: "volna-library",
+      name: "uplayer-library",
+      storage: createJSONStorage(() => renamedKeyStorage("uplayer-library", ["volna-library"])),
       version: 2,
       migrate: (persisted) => {
         const p = (persisted ?? {}) as Partial<LibraryState>;

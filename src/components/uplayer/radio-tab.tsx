@@ -17,8 +17,8 @@ import {
 import { Track } from "@/lib/types";
 import { radioCountries, stationsByCountry, stationsByTag, topStations } from "@/lib/radio-client";
 import { RadioCountry } from "@/lib/radio";
-import { TrackRow } from "@/components/volna/track-row";
-import { TimerCard } from "@/components/volna/timer-card";
+import { TrackRow } from "@/components/uplayer/track-row";
+import { TimerCard } from "@/components/uplayer/timer-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLibrary } from "@/lib/store/library";
 import { usePlayer } from "@/lib/store/player";

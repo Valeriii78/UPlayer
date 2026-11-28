@@ -34,11 +34,11 @@ import { startArtistRadio, startSimilarMix } from "@/lib/mix";
 import { formatDuration } from "@/lib/format";
 import { genreLabel } from "@/lib/audius-client";
 import { offlineHas, offlineRemove, offlineSave } from "@/lib/offline-store";
-import { Artwork } from "@/components/volna/artwork";
-import { TimerCard } from "@/components/volna/timer-card";
-import { LyricsSheet } from "@/components/volna/lyrics-sheet";
-import { VersionsSheet } from "@/components/volna/versions-sheet";
-import { AdSlot } from "@/components/volna/ad-slot";
+import { Artwork } from "@/components/uplayer/artwork";
+import { TimerCard } from "@/components/uplayer/timer-card";
+import { LyricsSheet } from "@/components/uplayer/lyrics-sheet";
+import { VersionsSheet } from "@/components/uplayer/versions-sheet";
+import { AdSlot } from "@/components/uplayer/ad-slot";
 import { useT } from "@/lib/i18n";
 import { Slider } from "@/components/ui/slider";
 import { haptic } from "@/lib/telegram";
@@ -275,7 +275,7 @@ export function FullPlayer() {
               </button>
             </div>
 
-            <div className="volna-scroll mt-4 flex flex-1 flex-col overflow-y-auto sm:justify-center">
+            <div className="uplayer-scroll mt-4 flex flex-1 flex-col overflow-y-auto sm:justify-center">
               <motion.div
                 animate={{ scale: isPlaying ? 1 : 0.96 }}
                 transition={{ type: "spring", damping: 20, stiffness: 200 }}
@@ -647,7 +647,7 @@ export function FullPlayer() {
                     axis="y"
                     values={queue.map((t) => t.id)}
                     onReorder={reorderQueue}
-                    className="volna-scroll flex-1 space-y-0.5 overflow-y-auto px-3 pb-10 pt-2"
+                    className="uplayer-scroll flex-1 space-y-0.5 overflow-y-auto px-3 pb-10 pt-2"
                   >
                     {queue.map((track, i) => (
                       <QueueRow

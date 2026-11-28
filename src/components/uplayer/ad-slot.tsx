@@ -22,7 +22,7 @@ interface AdCreative {
   text?: string;
 }
 
-const DISMISS_KEY = "volna-ad-dismiss";
+const DISMISS_KEY = "uplayer-ad-dismiss";
 
 export function AdSlot({
   slot,

@@ -25,7 +25,7 @@ import { searchArchiveByCreator } from "@/lib/archive-client";
 import { usePlayer } from "@/lib/store/player";
 import { useLibrary, selectTopArtists, selectTopGenres } from "@/lib/store/library";
 import { formatDuration } from "@/lib/format";
-import { Artwork } from "@/components/volna/artwork";
+import { Artwork } from "@/components/uplayer/artwork";
 import { haptic } from "@/lib/telegram";
 import { cn } from "@/lib/utils";
 

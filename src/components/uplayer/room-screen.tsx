@@ -23,7 +23,7 @@ import { searchTracks } from "@/lib/audius-client";
 import { Track } from "@/lib/types";
 import { usePlayer } from "@/lib/store/player";
 import { useLibrary } from "@/lib/store/library";
-import { Artwork } from "@/components/volna/artwork";
+import { Artwork } from "@/components/uplayer/artwork";
 import { getTgUser, haptic, openLink } from "@/lib/telegram";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -52,7 +52,7 @@ export function RoomScreen() {
       setRoom(snap);
 
       const player = usePlayer.getState();
-      const a = (window as unknown as { __volnaAudio?: HTMLAudioElement }).__volnaAudio;
+      const a = (window as unknown as { __uplayerAudio?: HTMLAudioElement }).__uplayerAudio;
 
       const queue = snap.queue.map((e) => e.track);
       const nextTrack = snap.player.track;
@@ -128,7 +128,7 @@ export function RoomScreen() {
 
   const leaveRoom = (callServer = true) => {
     if (room && callServer) void sendAction(room.code, { type: "leave" });
-    const a = (window as unknown as { __volnaAudio?: HTMLAudioElement }).__volnaAudio;
+    const a = (window as unknown as { __uplayerAudio?: HTMLAudioElement }).__uplayerAudio;
     if (a) a.pause();
     setRoomControl(null, null);
     roomRef.current = null;
@@ -243,7 +243,7 @@ function JoinOrCreate({
   const tg = getTgUser();
 
   return (
-    <div className="volna-scroll flex flex-1 flex-col justify-center gap-5 overflow-y-auto px-6 py-8">
+    <div className="uplayer-scroll flex flex-1 flex-col justify-center gap-5 overflow-y-auto px-6 py-8">
       <div className="rounded-3xl border border-white/[0.07] bg-white/[0.03] p-5">
         <div className="flex items-center gap-3">
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/[0.06] text-violet-300">
@@ -402,7 +402,7 @@ function RoomBody({
         <span>{t("room_anyone")}</span>
       </div>
 
-      <div className="volna-scroll flex-1 space-y-5 overflow-y-auto px-4 pb-6">
+      <div className="uplayer-scroll flex-1 space-y-5 overflow-y-auto px-4 pb-6">
         {/* now playing card */}
         <section aria-label={t("room_now")} className="rounded-3xl border border-white/[0.07] bg-white/[0.03] p-4">
           {track ? (
@@ -490,7 +490,7 @@ function RoomBody({
                 />
                 {searching && <Loader2 className="absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-violet-300" />}
               </div>
-              <div className="max-h-[260px] space-y-0.5 overflow-y-auto volna-scroll rounded-2xl border border-white/[0.05] bg-white/[0.02] p-1">
+              <div className="max-h-[260px] space-y-0.5 overflow-y-auto uplayer-scroll rounded-2xl border border-white/[0.05] bg-white/[0.02] p-1">
                 {found.map((track2) => (
                   <button
                     key={track2.id}

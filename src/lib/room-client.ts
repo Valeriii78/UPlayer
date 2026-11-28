@@ -10,13 +10,15 @@ export interface RoomUser {
   name: string;
 }
 
-const ID_KEY = "volna-room-user";
+const ID_KEY = "uplayer-room-user";
+const ID_KEY_LEGACY = "volna-room-user";
 
 /** Stable per-browser identity used to attribute queue adds and dedupe users. */
 export function getRoomUser(): RoomUser {
   if (typeof window === "undefined") return { id: "ssr", name: "Гость" };
   try {
-    const raw = window.localStorage.getItem(ID_KEY);
+    const raw =
+      window.localStorage.getItem(ID_KEY) ?? window.localStorage.getItem(ID_KEY_LEGACY);
     if (raw) {
       const parsed = JSON.parse(raw) as RoomUser;
       if (parsed?.id) return parsed;

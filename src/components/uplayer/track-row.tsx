@@ -19,8 +19,8 @@ import { usePlayer } from "@/lib/store/player";
 import { useLibrary } from "@/lib/store/library";
 import { formatCount, formatDuration } from "@/lib/format";
 import { genreLabel } from "@/lib/audius-client";
-import { Artwork } from "@/components/volna/artwork";
-import { TrackSheet } from "@/components/volna/track-sheet";
+import { Artwork } from "@/components/uplayer/artwork";
+import { TrackSheet } from "@/components/uplayer/track-sheet";
 import { haptic } from "@/lib/telegram";
 import { cn } from "@/lib/utils";
 

@@ -20,7 +20,7 @@ import {
 import { Track } from "@/lib/types";
 import { Playlist, usePlaylists } from "@/lib/store/playlists";
 import { parseTrackLines, resolveStub } from "@/lib/stub-resolver";
-import { TrackRow } from "@/components/volna/track-row";
+import { TrackRow } from "@/components/uplayer/track-row";
 import { usePlayer } from "@/lib/store/player";
 import {
   closeCollab,

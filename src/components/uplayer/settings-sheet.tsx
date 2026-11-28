@@ -91,7 +91,7 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
               </button>
             </div>
 
-            <div className="volna-scroll max-h-[60vh] space-y-5 overflow-y-auto px-5 pb-4 pt-2">
+            <div className="uplayer-scroll max-h-[60vh] space-y-5 overflow-y-auto px-5 pb-4 pt-2">
               {/* language — follows the Telegram client by default */}
               <section aria-label={t("settings_language")}>
                 <h3 className="mb-2 text-[12px] font-semibold uppercase tracking-wider text-white/40">

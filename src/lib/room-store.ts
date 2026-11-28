@@ -21,9 +21,9 @@ interface MemEntry {
 }
 
 // survive dev-server module reloads
-const globalMem = globalThis as unknown as { __volnaKV?: Map<string, MemEntry> };
-const mem: Map<string, MemEntry> = globalMem.__volnaKV ?? new Map();
-globalMem.__volnaKV = mem;
+const globalMem = globalThis as unknown as { __uplayerKV?: Map<string, MemEntry> };
+const mem: Map<string, MemEntry> = globalMem.__uplayerKV ?? new Map();
+globalMem.__uplayerKV = mem;
 
 const REST_URL = process.env.UPSTASH_REDIS_REST_URL?.trim().replace(/\/+$/, "");
 const REST_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();

@@ -112,18 +112,18 @@
 }
 
 /* Thin styled scrollbar for the main feed */
-.volna-scroll {
+.uplayer-scroll {
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
 }
-.volna-scroll::-webkit-scrollbar {
+.uplayer-scroll::-webkit-scrollbar {
   width: 4px;
 }
-.volna-scroll::-webkit-scrollbar-thumb {
+.uplayer-scroll::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.14);
   border-radius: 999px;
 }
-.volna-scroll::-webkit-scrollbar-track {
+.uplayer-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
 
