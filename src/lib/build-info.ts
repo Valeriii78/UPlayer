@@ -1,1 +1,1 @@
-export const BUILD_STAMP = "28.11 14:34";
+export const BUILD_STAMP = "28.11 15:42";
