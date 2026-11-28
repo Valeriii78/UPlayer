@@ -277,6 +277,11 @@ export function HomeTab({ onOpenWave, onOpenProfile }: { onOpenWave: () => void;
         </section>
       )}
 
+      {/* ad slot — первый экран, сразу после героя (премиум-инвентарь:
+          у оригинала промо стояло ПЕРЕД секцией популярной музыки,
+          а не в самом низу ленты) */}
+      <AdSlot slot="home-feed" />
+
       {/* Топы по странам — официальные чарты Apple, сразу после героя.
           Страна по умолчанию следует за языком Telegram, выбор запоминается. */}
       <section aria-label={t("home_by_country")}>
@@ -417,9 +422,6 @@ export function HomeTab({ onOpenWave, onOpenProfile }: { onOpenWave: () => void;
           </div>
         )}
       </section>
-
-      {/* ad slot in-feed, as in the original (hidden until enabled) */}
-      <AdSlot slot="home-feed" />
 
       {/* Fresh / underground */}
       {!loading && fresh.length > 0 && (
