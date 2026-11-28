@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowLeft, Bitcoin, CreditCard, Heart, Loader2, Star } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowLeft, Bitcoin, CheckCircle2, CreditCard, Heart, Loader2, Star } from "lucide-react";
 import { DONATE_OPTIONS } from "@/lib/donate-config";
 import { haptic, openLink } from "@/lib/telegram";
 import { cn } from "@/lib/utils";
@@ -15,11 +15,55 @@ import { cn } from "@/lib/utils";
  */
 
 const STAR_AMOUNTS = [25, 50, 100, 250];
+const GATEWAY_AMOUNTS = [3, 5, 10, 20];
 
 export default function DonatePage() {
   const [amount, setAmount] = useState(50);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+
+  const [gatewayEnabled, setGatewayEnabled] = useState(false);
+  const [gwAmount, setGwAmount] = useState(5);
+  const [gwBusy, setGwBusy] = useState(false);
+  const [gwFailed, setGwFailed] = useState(false);
+  const [thanks, setThanks] = useState(false);
+
+  // gateway availability + «спасибо» after a Cryptomus payment redirect (?paid=1)
+  useEffect(() => {
+    void fetch("/api/donate/crypto", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { enabled?: boolean } | null) => setGatewayEnabled(Boolean(j?.enabled)))
+      .catch(() => undefined);
+    try {
+      if (window.location.search.includes("paid=1")) setThanks(true);
+    } catch {
+      // no window — ignore
+    }
+  }, []);
+
+  const sendGateway = async () => {
+    haptic("medium");
+    setGwBusy(true);
+    setGwFailed(false);
+    try {
+      const res = await fetch("/api/donate/crypto", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amountUsd: gwAmount }),
+        cache: "no-store",
+      });
+      const data = (await res.json()) as { url?: string };
+      if (data.url) {
+        openLink(data.url);
+      } else {
+        setGwFailed(true);
+      }
+    } catch {
+      setGwFailed(true);
+    } finally {
+      setGwBusy(false);
+    }
+  };
 
   const sendStars = async () => {
     haptic("medium");
@@ -60,6 +104,13 @@ export default function DonatePage() {
             на підтримці слухачів.
           </p>
         </div>
+
+        {thanks && (
+          <div className="mt-6 flex items-center justify-center gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-[13.5px] font-medium text-emerald-200">
+            <CheckCircle2 className="h-4.5 w-4.5 shrink-0" />
+            Спасибо за поддержку! · Дякуємо за підтримку!
+          </div>
+        )}
 
         {/* Telegram Stars */}
         <section className="mt-7 rounded-2xl border border-violet-500/25 bg-gradient-to-br from-violet-500/[0.14] via-blue-500/[0.08] to-transparent p-4">
@@ -109,6 +160,57 @@ export default function DonatePage() {
             </p>
           )}
         </section>
+
+        {/* card / crypto gateway (Cryptomus) — appears when its keys are configured */}
+        {gatewayEnabled && (
+          <section className="mt-5 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-4">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.06] text-violet-300">
+                <CreditCard className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[14.5px] font-semibold">Оплата картой · Карткою або криптою</p>
+                <p className="text-[12px] text-white/45">
+                  Visa/Mastercard или крипта — поступление в USDT
+                </p>
+              </div>
+            </div>
+            <div className="mt-3.5 flex flex-wrap gap-1.5">
+              {GATEWAY_AMOUNTS.map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => {
+                    haptic("light");
+                    setGwAmount(v);
+                  }}
+                  className={cn(
+                    "h-9 min-w-[64px] rounded-full px-3 text-[13px] font-semibold tabular-nums transition-colors",
+                    gwAmount === v
+                      ? "bg-white text-black"
+                      : "border border-white/10 bg-white/[0.05] text-white/60 hover:text-white/90"
+                  )}
+                >
+                  ${v}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => void sendGateway()}
+              disabled={gwBusy}
+              className="mt-3.5 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-500 to-blue-500 text-[15px] font-semibold text-white shadow-[0_12px_32px_-8px_rgba(109,90,230,0.7)] transition-transform active:scale-[0.98] disabled:opacity-60"
+            >
+              {gwBusy ? <Loader2 className="h-5 w-5 animate-spin" /> : <CreditCard className="h-5 w-5" />}
+              Оплатить ${gwAmount} · Оплатити
+            </button>
+            {gwFailed && (
+              <p className="mt-2 text-center text-[12px] text-white/40">
+                Не удалось создать счёт — попробуйте позже / Не вдалося створити рахунок
+              </p>
+            )}
+          </section>
+        )}
 
         {/* other options */}
         <section className="mt-5 space-y-2">
