@@ -55,3 +55,9 @@ server.log
 # user uploads (bind-mounted from the host; the scanner must not read it)
 /upload
 /upload_unreachable
+
+# sandbox-local: secrets, uploads, audio cache, infra
+/data
+/.zscripts
+/agent-ctx
+/app-page.js
