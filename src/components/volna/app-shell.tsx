@@ -168,6 +168,18 @@ export function AppShell() {
                 <span className="hidden min-[380px]:inline">Браузер</span>
               </button>
             )}
+
+            {/* persistent support entry — always visible, independent of the ad slots */}
+            <a
+              href="/donate"
+              title={t("ad_support_title")}
+              aria-label={t("ad_support_title")}
+              className="flex h-9 items-center gap-1.5 rounded-full border border-violet-500/30 bg-gradient-to-r from-violet-500/15 to-blue-500/15 px-3 text-[12px] font-medium text-white/80 transition-colors hover:text-white"
+            >
+              <Heart className="h-3.5 w-3.5 fill-violet-400 text-violet-400" />
+              <span className="hidden min-[380px]:inline">{t("ad_support_cta")}</span>
+            </a>
+
             {mounted && likeCount > 0 && (
               <div
                 className="flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-[12px] font-medium text-white/70"
