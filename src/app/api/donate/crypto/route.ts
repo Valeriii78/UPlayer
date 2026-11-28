@@ -1,24 +1,35 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createHash } from "crypto";
+import { createHash, createHmac } from "crypto";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Crypto donations, two providers behind one endpoint:
+ * Crypto donations, several providers behind one endpoint. The /donate page
+ * renders one card per enabled provider.
  *
- * 1. Cryptomus (hosted payment page, cards via on-ramp; needs KYC + API keys):
+ * 1. Cryptomus (hosted payment page, cards via on-ramp; needs merchant KYC):
  *    POST -> { url } — redirect the payer to the hosted invoice.
  *    Env: CRYPTOMUS_MERCHANT_ID + CRYPTOMUS_API_KEY.
  *    Sign = MD5(base64(body) + apiKey), per the Cryptomus merchant API.
  *
- * 2. CryptAPI (https://cryptapi.io) — NO KYC, NO account, NO API key:
- *    payments are forwarded straight to DONATE_USDT_TRC20_ADDRESS (fee 1% → 0.25%).
- *    POST -> { kind: "address", addressIn, qr, paymentUri, minCoin } — the payer
- *    sends USDT (TRC-20) to the generated address; funds land in the wallet.
+ * 2. MoonPay on-ramp (donor pays with a card, donor-side KYC happens inside
+ *    MoonPay; merchant only needs free API keys):
+ *    POST -> { url } — signed widget URL that credits USDT (TRON) straight to
+ *    DONATE_USDT_TRC20_ADDRESS. Env: MOONPAY_API_KEY + MOONPAY_SECRET_KEY
+ *    (+ MOONPAY_CURRENCY_CODE, default usdt_tron) and DONATE_USDT_TRC20_ADDRESS.
+ *    Widget URLs carrying a walletAddress MUST be signed server-side:
+ *    HMAC-SHA256(secret, "?" + query string), base64, appended as
+ *    &signature=<urlencoded> (https://dev.moonpay.com — URL signing).
+ *
+ * 3. CryptAPI (https://cryptapi.io) — NO KYC, NO account, NO API key:
+ *    crypto-to-crypto forwarding straight to DONATE_USDT_TRC20_ADDRESS
+ *    (fee 1% → 0.25%). POST -> { kind: "address", addressIn, qr, minCoin }.
  *    Needs a one-time callback-domain verification (see ./verify) and
  *    NEXT_PUBLIC_APP_URL.
  *
- * GET -> { enabled, provider } — the /donate page shows the matching block.
+ * GET  -> { enabled, provider, providers } — provider = highest priority
+ *          enabled one; providers = all enabled, in priority order.
+ * POST { amountUsd, provider? } -> provider-specific payload.
  */
 
 const MIN_USD = 2;
@@ -31,21 +42,33 @@ const CRYPTAPI_QRCODE = "https://api.cryptapi.io/trc20/usdt/qrcode/";
 // forwarding rejects anything below it, so guard the donor before they pay.
 const CRYPTAPI_MIN_USD = 10;
 
+// MoonPay minimum purchase is commonly 20 USD depending on region —
+// start presets there so the widget does not bounce small amounts.
+const MOONPAY_MIN_USD = 20;
+
 function sign(body: string, apiKey: string): string {
   return createHash("md5").update(Buffer.from(body).toString("base64") + apiKey).digest("hex");
 }
 
-function provider(): "cryptomus" | "cryptapi" | null {
+function providers(): Array<"cryptomus" | "moonpay" | "cryptapi"> {
+  const list: Array<"cryptomus" | "moonpay" | "cryptapi"> = [];
   if (process.env.CRYPTOMUS_MERCHANT_ID?.trim() && process.env.CRYPTOMUS_API_KEY?.trim()) {
-    return "cryptomus";
+    list.push("cryptomus");
   }
-  if (process.env.DONATE_USDT_TRC20_ADDRESS?.trim()) return "cryptapi";
-  return null;
+  const wallet = process.env.DONATE_USDT_TRC20_ADDRESS?.trim();
+  if (wallet) {
+    if (process.env.MOONPAY_API_KEY?.trim() && process.env.MOONPAY_SECRET_KEY?.trim()) {
+      list.push("moonpay");
+    }
+    list.push("cryptapi");
+  }
+  return list;
 }
 
 export async function GET() {
+  const list = providers();
   return NextResponse.json(
-    { enabled: provider() !== null, provider: provider() },
+    { enabled: list.length > 0, provider: list[0] ?? null, providers: list },
     { headers: { "Cache-Control": "no-store" } }
   );
 }
@@ -73,6 +96,24 @@ async function cryptomusInvoice(amount: number, appUrl?: string) {
   const data = (await res.json()) as { state?: number; result?: { url?: string } };
   if (data.state !== 0 || !data.result?.url) return null;
   return { url: data.result.url };
+}
+
+function moonpayUrl(amount: number): string {
+  const apiKey = process.env.MOONPAY_API_KEY!.trim();
+  const secret = process.env.MOONPAY_SECRET_KEY!.trim();
+  const wallet = process.env.DONATE_USDT_TRC20_ADDRESS!.trim();
+  const currency = process.env.MOONPAY_CURRENCY_CODE?.trim() || "usdt_tron";
+  // URLSearchParams URL-encodes every value, then we sign "?" + query string.
+  const qs = new URLSearchParams({
+    apiKey,
+    currencyCode: currency,
+    walletAddress: wallet,
+    baseCurrencyCode: "usd",
+    baseCurrencyAmount: amount.toFixed(2),
+    lockAmount: "true",
+  }).toString();
+  const signature = createHmac("sha256", secret).update(`?${qs}`).digest("base64");
+  return `https://buy.moonpay.com?${qs}&signature=${encodeURIComponent(signature)}`;
 }
 
 async function cryptapiAddress(appUrl: string, amount: number | null) {
@@ -122,14 +163,23 @@ async function cryptapiAddress(appUrl: string, amount: number | null) {
 }
 
 export async function POST(request: NextRequest) {
-  const parsed = (await request.json().catch(() => ({}))) as { amountUsd?: number };
+  const parsed = (await request.json().catch(() => ({}))) as {
+    amountUsd?: number;
+    provider?: string;
+  };
   const amount = Math.round(Number(parsed.amountUsd) * 100) / 100;
   if (!Number.isFinite(amount) || amount < MIN_USD || amount > MAX_USD) {
     return NextResponse.json({ error: "bad_amount" }, { status: 400 });
   }
 
+  const available = providers();
+  const who = available.includes(parsed.provider as never)
+    ? (parsed.provider as "cryptomus" | "moonpay" | "cryptapi")
+    : available[0];
+  if (!who) return NextResponse.json({ error: "unavailable" }, { status: 503 });
+
   const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
-  const who = provider();
+
   if (who === "cryptomus") {
     try {
       const invoice = await cryptomusInvoice(amount, appUrl);
@@ -142,25 +192,32 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "unavailable" }, { status: 502 });
   }
 
-  if (who === "cryptapi") {
-    if (!appUrl) return NextResponse.json({ error: "no_app_url" }, { status: 503 });
-    if (amount < CRYPTAPI_MIN_USD) {
+  if (who === "moonpay") {
+    if (amount < MOONPAY_MIN_USD) {
       return NextResponse.json(
-        { error: "min_amount", min: CRYPTAPI_MIN_USD },
+        { error: "min_amount", min: MOONPAY_MIN_USD },
         { status: 400 }
       );
     }
-    try {
-      const result = await cryptapiAddress(appUrl, amount);
-      const failed = "error" in result && result.error;
-      return NextResponse.json(result, {
-        status: failed ? 502 : 200,
-        headers: { "Cache-Control": "no-store" },
-      });
-    } catch {
-      return NextResponse.json({ error: "gateway_error" }, { status: 502 });
-    }
+    return NextResponse.json(
+      { url: moonpayUrl(amount) },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   }
 
-  return NextResponse.json({ error: "unavailable" }, { status: 503 });
+  // cryptapi
+  if (!appUrl) return NextResponse.json({ error: "no_app_url" }, { status: 503 });
+  if (amount < CRYPTAPI_MIN_USD) {
+    return NextResponse.json({ error: "min_amount", min: CRYPTAPI_MIN_USD }, { status: 400 });
+  }
+  try {
+    const result = await cryptapiAddress(appUrl, amount);
+    const failed = "error" in result && result.error;
+    return NextResponse.json(result, {
+      status: failed ? 502 : 200,
+      headers: { "Cache-Control": "no-store" },
+    });
+  } catch {
+    return NextResponse.json({ error: "gateway_error" }, { status: 502 });
+  }
 }

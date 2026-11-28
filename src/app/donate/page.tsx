@@ -10,57 +10,54 @@ import { cn } from "@/lib/utils";
  * /donate — support-the-project page. Linked from the in-app support banners
  * (ad slots) so listeners can keep UPlayer free. Bilingual RU/UA inline, like
  * the bot's /start message. Stars are paid via a bot-generated Telegram Stars
- * invoice; the external options in donate-config.ts go live as soon as their
- * links are filled in.
+ * invoice; crypto providers (Cryptomus checkout / MoonPay card on-ramp /
+ * CryptAPI forwarding) each render their own card when their env is set.
  */
 
 const STAR_AMOUNTS = [25, 50, 100, 250];
-const GATEWAY_AMOUNTS = [3, 5, 10, 20];
-// CryptAPI USDT TRC-20 forwards reject payments below 10 USDT (their /info minimum)
-const CRYPTAPI_AMOUNTS = [10, 20, 50, 100];
 
-export default function DonatePage() {
-  const [amount, setAmount] = useState(50);
+type Provider = "cryptomus" | "moonpay" | "cryptapi";
+
+// presets per provider; minimums are also enforced server-side
+const PROVIDER_AMOUNTS: Record<Provider, number[]> = {
+  cryptomus: [3, 5, 10, 20],
+  moonpay: [20, 50, 100, 200],
+  cryptapi: [10, 20, 50, 100],
+};
+
+const PROVIDER_META: Record<Provider, { title: string; sub: string }> = {
+  cryptomus: {
+    title: "Оплата картой · Карткою або криптою",
+    sub: "Visa/Mastercard или крипта — поступление в USDT",
+  },
+  moonpay: {
+    title: "Оплата картой · Карткою",
+    sub: "Visa/Mastercard — USDT идёт прямо в кошелёк проекта",
+  },
+  cryptapi: {
+    title: "USDT TRC-20 · Криптою",
+    sub: "Без KYC — перевод идёт прямо в кошелёк проекта",
+  },
+};
+
+function GatewayCard({ provider }: { provider: Provider }) {
+  const amounts = PROVIDER_AMOUNTS[provider];
+  const [amount, setAmount] = useState(amounts[0]);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  const [gatewayEnabled, setGatewayEnabled] = useState(false);
-  const [gwProvider, setGwProvider] = useState<"cryptomus" | "cryptapi" | null>(null);
-  const [gwAmount, setGwAmount] = useState(5);
-  const [gwBusy, setGwBusy] = useState(false);
-  const [gwError, setGwError] = useState<string | null>(null);
-  const [gwInfo, setGwInfo] = useState<{
+  const [err, setErr] = useState<string | null>(null);
+  const [errMin, setErrMin] = useState<number | null>(null);
+  const [qr, setQr] = useState<{
     addressIn: string;
-    qr: string | null;
+    qrImg: string | null;
     minCoin: number | null;
     chain: string;
   } | null>(null);
   const [copied, setCopied] = useState(false);
-  const [thanks, setThanks] = useState(false);
-
-  // gateway availability + «спасибо» after a hosted-checkout redirect (?paid=1)
-  useEffect(() => {
-    void fetch("/api/donate/crypto", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j: { enabled?: boolean; provider?: "cryptomus" | "cryptapi" | null } | null) => {
-        setGatewayEnabled(Boolean(j?.enabled));
-        setGwProvider(j?.provider ?? null);
-        if (j?.provider === "cryptapi") {
-          setGwAmount((v) => (v < 10 ? 10 : v));
-        }
-      })
-      .catch(() => undefined);
-    try {
-      if (window.location.search.includes("paid=1")) setThanks(true);
-    } catch {
-      // no window — ignore
-    }
-  }, []);
 
   const copyAddress = async () => {
-    if (!gwInfo) return;
+    if (!qr) return;
     try {
-      await navigator.clipboard.writeText(gwInfo.addressIn);
+      await navigator.clipboard.writeText(qr.addressIn);
       setCopied(true);
       haptic("light");
       setTimeout(() => setCopied(false), 1600);
@@ -69,16 +66,17 @@ export default function DonatePage() {
     }
   };
 
-  const sendGateway = async (amountOverride?: number) => {
-    const usd = amountOverride ?? gwAmount;
+  const send = async (amountOverride?: number) => {
+    const usd = amountOverride ?? amount;
     haptic("medium");
-    setGwBusy(true);
-    setGwError(null);
+    setBusy(true);
+    setErr(null);
+    setErrMin(null);
     try {
       const res = await fetch("/api/donate/crypto", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amountUsd: usd }),
+        body: JSON.stringify({ amountUsd: usd, provider }),
         cache: "no-store",
       });
       const data = (await res.json()) as {
@@ -89,25 +87,164 @@ export default function DonatePage() {
         minCoin?: number | null;
         chain?: string;
         error?: string;
+        min?: number;
       };
       if (data.url) {
-        openLink(data.url); // hosted checkout (Cryptomus)
+        openLink(data.url); // hosted checkout (Cryptomus) / signed widget (MoonPay)
       } else if (data.addressIn) {
-        setGwInfo({
+        setQr({
           addressIn: data.addressIn,
-          qr: data.qr ?? null,
+          qrImg: data.qr ?? null,
           minCoin: data.minCoin ?? null,
           chain: data.chain ?? "TRON (TRC-20)",
         });
       } else {
-        setGwError(data.error ?? "unavailable");
+        setErr(data.error ?? "unavailable");
+        setErrMin(data.min ?? null);
       }
     } catch {
-      setGwError("unavailable");
+      setErr("unavailable");
     } finally {
-      setGwBusy(false);
+      setBusy(false);
     }
   };
+
+  const meta = PROVIDER_META[provider];
+  const Icon = provider === "cryptapi" ? Bitcoin : CreditCard;
+
+  return (
+    <section className="mt-5 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-4">
+      <div className="flex items-center gap-2.5">
+        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.06] text-violet-300">
+          <Icon className="h-5 w-5" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-[14.5px] font-semibold">{meta.title}</p>
+          <p className="text-[12px] text-white/45">{meta.sub}</p>
+        </div>
+      </div>
+
+      {provider === "cryptapi" && qr ? (
+        /* CryptAPI: deposit address + QR — funds forward straight to the wallet */
+        <div className="mt-3.5">
+          {qr.qrImg && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={qr.qrImg}
+              alt="USDT TRC-20 QR"
+              className="mx-auto h-52 w-52 rounded-2xl bg-white p-2"
+            />
+          )}
+          <button
+            type="button"
+            onClick={() => void copyAddress()}
+            className="mt-3 w-full rounded-xl border border-white/10 bg-white/[0.05] p-3 text-left transition-colors hover:bg-white/[0.08]"
+          >
+            <span className="block text-[11px] uppercase tracking-wide text-white/40">
+              Адрес · Адреса ({qr.chain})
+            </span>
+            <span className="mt-1 block break-all font-mono text-[12.5px] text-white/90">
+              {qr.addressIn}
+            </span>
+          </button>
+          <p className="mt-1.5 text-center text-[11.5px] text-white/40">
+            {copied
+              ? "Скопировано! · Скопійовано!"
+              : "Нажми, чтобы скопировать · Натисни, щоб скопіювати"}
+          </p>
+          {qr.minCoin ? (
+            <p className="mt-1 text-center text-[11.5px] text-white/40">
+              Минимум · Мінімум ≈ {qr.minCoin} USDT
+            </p>
+          ) : null}
+          <p className="mt-1.5 text-center text-[12px] leading-relaxed text-white/45">
+            Переведи сумму — деньги идут прямо в кошелёк проекта (комиссия ~1%).
+            Перекази суму — кошти йдуть одразу в гаманець проєкту (комісія ~1%).
+          </p>
+          <button
+            type="button"
+            onClick={() => setQr(null)}
+            className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] text-[13.5px] font-medium text-white/70 transition-colors hover:text-white"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Назад · Назад
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="mt-3.5 flex flex-wrap gap-1.5">
+            {amounts.map((v) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => {
+                  haptic("light");
+                  setAmount(v);
+                }}
+                className={cn(
+                  "h-9 min-w-[64px] rounded-full px-3 text-[13px] font-semibold tabular-nums transition-colors",
+                  amount === v
+                    ? "bg-white text-black"
+                    : "border border-white/10 bg-white/[0.05] text-white/60 hover:text-white/90"
+                )}
+              >
+                ${v}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => void send()}
+            disabled={busy}
+            className="mt-3.5 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-500 to-blue-500 text-[15px] font-semibold text-white shadow-[0_12px_32px_-8px_rgba(109,90,230,0.7)] transition-transform active:scale-[0.98] disabled:opacity-60"
+          >
+            {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Icon className="h-5 w-5" />}
+            {provider === "cryptapi"
+              ? `Получить адрес для $${amount} · Отримати`
+              : `Оплатить $${amount} · Оплатити`}
+          </button>
+          {err === "min_amount" && errMin ? (
+            <p className="mt-2 text-center text-[12px] text-white/40">
+              Минимум · Мінімум — {errMin} USDT
+            </p>
+          ) : err === "domain_not_verified" ? (
+            <p className="mt-2 text-center text-[12px] text-white/40">
+              Домен ещё не верифицирован в шлюзе — одноразовая верификация по инструкции /
+              Домен ще не верифіковано в шлюзі
+            </p>
+          ) : err ? (
+            <p className="mt-2 text-center text-[12px] text-white/40">
+              Не удалось создать платёж — попробуйте позже / Не вдалося створити платіж
+            </p>
+          ) : null}
+        </>
+      )}
+    </section>
+  );
+}
+
+export default function DonatePage() {
+  const [amount, setAmount] = useState(50);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const [gwProviders, setGwProviders] = useState<Provider[]>([]);
+  const [thanks, setThanks] = useState(false);
+
+  // gateway availability + «спасибо» after a hosted-checkout redirect (?paid=1)
+  useEffect(() => {
+    void fetch("/api/donate/crypto", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { enabled?: boolean; providers?: Provider[] } | null) => {
+        setGwProviders(j?.providers ?? []);
+      })
+      .catch(() => undefined);
+    try {
+      if (window.location.search.includes("paid=1")) setThanks(true);
+    } catch {
+      // no window — ignore
+    }
+  }, []);
 
   const sendStars = async () => {
     haptic("medium");
@@ -205,131 +342,20 @@ export default function DonatePage() {
           )}
         </section>
 
-        {/* crypto gateway — appears when its env is configured */}
-        {gatewayEnabled && (
-          <section className="mt-5 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-4">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.06] text-violet-300">
-                <CreditCard className="h-5 w-5" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[14.5px] font-semibold">
-                  {gwProvider === "cryptapi" ? "USDT TRC-20 · Криптою" : "Оплата картой · Карткою або криптою"}
-                </p>
-                <p className="text-[12px] text-white/45">
-                  {gwProvider === "cryptapi"
-                    ? "Без KYC — перевод идёт прямо в кошелёк проекта"
-                    : "Visa/Mastercard или крипта — поступление в USDT"}
-                </p>
-              </div>
-            </div>
-
-            {gwProvider === "cryptapi" && gwInfo ? (
-              /* CryptAPI: deposit address + QR — funds forward straight to the wallet */
-              <div className="mt-3.5">
-                {gwInfo.qr && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={gwInfo.qr}
-                    alt="USDT TRC-20 QR"
-                    className="mx-auto h-52 w-52 rounded-2xl bg-white p-2"
-                  />
-                )}
-                <button
-                  type="button"
-                  onClick={() => void copyAddress()}
-                  className="mt-3 w-full rounded-xl border border-white/10 bg-white/[0.05] p-3 text-left transition-colors hover:bg-white/[0.08]"
-                >
-                  <span className="block text-[11px] uppercase tracking-wide text-white/40">
-                    Адрес · Адреса ({gwInfo.chain})
-                  </span>
-                  <span className="mt-1 block break-all font-mono text-[12.5px] text-white/90">
-                    {gwInfo.addressIn}
-                  </span>
-                </button>
-                <p className="mt-1.5 text-center text-[11.5px] text-white/40">
-                  {copied
-                    ? "Скопировано! · Скопійовано!"
-                    : "Нажми, чтобы скопировать · Натисни, щоб скопіювати"}
-                </p>
-                {gwInfo.minCoin ? (
-                  <p className="mt-1 text-center text-[11.5px] text-white/40">
-                    Минимум · Мінімум ≈ {gwInfo.minCoin} USDT
-                  </p>
-                ) : null}
-                <p className="mt-1.5 text-center text-[12px] leading-relaxed text-white/45">
-                  Переведи сумму — деньги идут прямо в кошелёк проекта (комиссия ~1%).
-                  Перекази суму — кошти йдуть одразу в гаманець проєкту (комісія ~1%).
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setGwInfo(null)}
-                  className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] text-[13.5px] font-medium text-white/70 transition-colors hover:text-white"
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                  Назад · Назад
-                </button>
-              </div>
-            ) : (
-              <>
-                <div className="mt-3.5 flex flex-wrap gap-1.5">
-                  {(gwProvider === "cryptapi" ? CRYPTAPI_AMOUNTS : GATEWAY_AMOUNTS).map((v) => (
-                    <button
-                      key={v}
-                      type="button"
-                      onClick={() => {
-                        haptic("light");
-                        setGwAmount(v);
-                        if (gwProvider === "cryptapi" && gwInfo) void sendGateway(v);
-                      }}
-                      className={cn(
-                        "h-9 min-w-[64px] rounded-full px-3 text-[13px] font-semibold tabular-nums transition-colors",
-                        gwAmount === v
-                          ? "bg-white text-black"
-                          : "border border-white/10 bg-white/[0.05] text-white/60 hover:text-white/90"
-                      )}
-                    >
-                      ${v}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void sendGateway()}
-                  disabled={gwBusy}
-                  className="mt-3.5 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-500 to-blue-500 text-[15px] font-semibold text-white shadow-[0_12px_32px_-8px_rgba(109,90,230,0.7)] transition-transform active:scale-[0.98] disabled:opacity-60"
-                >
-                  {gwBusy ? <Loader2 className="h-5 w-5 animate-spin" /> : <CreditCard className="h-5 w-5" />}
-                  {gwProvider === "cryptapi" ? `Получить адрес для $${gwAmount} · Отримати` : `Оплатить $${gwAmount} · Оплатити`}
-                </button>
-                {gwError === "min_amount" ? (
-                  <p className="mt-2 text-center text-[12px] text-white/40">
-                    Минимум через этот шлюз — 10 USDT · Мінімум — 10 USDT
-                  </p>
-                ) : gwError === "domain_not_verified" ? (
-                  <p className="mt-2 text-center text-[12px] text-white/40">
-                    Домен ещё не верифицирован в шлюзе — одноразовая верификация по инструкции /
-                    Домен ще не верифіковано в шлюзі
-                  </p>
-                ) : gwError ? (
-                  <p className="mt-2 text-center text-[12px] text-white/40">
-                    Не удалось создать счёт — попробуйте позже / Не вдалося створити рахунок
-                  </p>
-                ) : null}
-              </>
-            )}
-          </section>
-        )}
+        {/* crypto providers — one card each, appear when their env is configured */}
+        {gwProviders.map((p) => (
+          <GatewayCard key={p} provider={p} />
+        ))}
 
         {/* other options */}
         <section className="mt-5 space-y-2">
           {DONATE_OPTIONS.filter((o) => o.id !== "stars").map((option) => {
-            const Icon = option.icon === "crypto" ? Bitcoin : CreditCard;
+            const OptionIcon = option.icon === "crypto" ? Bitcoin : CreditCard;
             const live = Boolean(option.url);
             const inner = (
               <>
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] text-violet-300">
-                  <Icon className="h-5 w-5" />
+                  <OptionIcon className="h-5 w-5" />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[14px] font-semibold text-white">{option.label}</span>
