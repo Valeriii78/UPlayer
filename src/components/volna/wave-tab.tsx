@@ -40,7 +40,7 @@ const MODES: Array<{ id: WaveMode; label: string; icon: typeof Flame }> = [
 const PAGE = 60;
 
 // ---------------------------------------------------------------------------
-// Adaptive scoring — the heart of "Моя волна"
+// Adaptive scoring — the heart of "Мой поток"
 // ---------------------------------------------------------------------------
 function scoreTrack(t: Track, likeIds: Record<string, true>, genreWeights: Record<string, number>, artistWeights: Record<string, number>): number {
   let score = 0;
@@ -118,7 +118,7 @@ async function fetchPoolPage(mode: WaveMode, page: number): Promise<Track[]> {
 // Component
 // ---------------------------------------------------------------------------
 interface WaveTabProps {
-  /** incremented by AppShell when "Моя волна" is launched from the hero card */
+  /** incremented by AppShell when "Мой поток" is launched from the hero card */
   startSignal: number;
 }
 
@@ -281,7 +281,7 @@ export function WaveTab({ startSignal }: WaveTabProps) {
   return (
     <div className="space-y-5 px-4 pb-4">
       {/* Mode selector */}
-      <div className="grid grid-cols-3 gap-2" role="tablist" aria-label="Режим волны">
+      <div className="grid grid-cols-3 gap-2" role="tablist" aria-label="Режим потока">
         {MODES.map(({ id, label, icon: Icon }) => {
           const active = mode === id;
           return (
@@ -324,7 +324,7 @@ export function WaveTab({ startSignal }: WaveTabProps) {
       ) : current ? (
         <>
           {/* Now on the wave */}
-          <section aria-label="Текущий трек волны" className="flex flex-col items-center">
+          <section aria-label="Текущий трек потока" className="flex flex-col items-center">
             <div className="relative w-full max-w-[340px]">
               <div
                 aria-hidden
@@ -387,7 +387,7 @@ export function WaveTab({ startSignal }: WaveTabProps) {
             <div className="mt-4 flex items-center gap-7">
               <button
                 type="button"
-                aria-label={liked ? "Убрать лайк" : "Лайк — волна заучит ваш вкус"}
+                aria-label={liked ? "Убрать лайк" : "Лайк — поток заучит ваш вкус"}
                 onClick={() => current && toggleLike(current)}
                 className="flex h-[52px] w-[52px] items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.05] transition-all active:scale-90"
               >
@@ -415,7 +415,7 @@ export function WaveTab({ startSignal }: WaveTabProps) {
 
               <button
                 type="button"
-                aria-label="Скип — волна учтёт, что не понравилось"
+                aria-label="Скип — поток учтёт, что не понравилось"
                 onClick={skip}
                 className="flex h-[52px] w-[52px] items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.05] transition-all active:scale-90"
               >
@@ -429,9 +429,9 @@ export function WaveTab({ startSignal }: WaveTabProps) {
 
           {/* Upcoming */}
           {upcoming.length > 0 && (
-            <section aria-label="Далее в волне">
+            <section aria-label="Далее в потоке">
               <h3 className="mb-2 flex items-center justify-between text-[13px] font-semibold uppercase tracking-wider text-white/40">
-                Далее в волне
+                Далее в потоке
                 {appending && <Loader2 className="h-3.5 w-3.5 animate-spin text-violet-400" />}
               </h3>
               <div className="space-y-0.5">

@@ -175,8 +175,8 @@ export function HomeTab({ onOpenWave, onOpenProfile }: { onOpenWave: () => void;
         </p>
       )}
 
-      {/* Hero: Моя волна */}
-      <section aria-label="Моя волна">
+      {/* Hero: Мой поток */}
+      <section aria-label="Мой поток">
         <button
           type="button"
           onClick={startWave}

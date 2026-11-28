@@ -7,7 +7,7 @@ import { hapticSuccess } from "@/lib/telegram";
 
 /**
  * Personal music library: likes, skips, taste weights and gamification stats.
- * Persisted in localStorage; feeds the "Моя волна" adaptive algorithm.
+ * Persisted in localStorage; feeds the "Мой поток" adaptive algorithm.
  *
  * Algorithm model (client-side, no account needed):
  *  - liking a track boosts its genre (+2) and artist (+3)

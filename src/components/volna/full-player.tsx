@@ -258,7 +258,7 @@ export function FullPlayer() {
                   </span>
                 )}
                 <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-white/45">
-                  {isRadio ? "Волна · эфир" : isPlaying ? t("player_playing") : "Пауза"}
+                  {isRadio ? "Поток · эфир" : isPlaying ? t("player_playing") : "Пауза"}
                 </span>
               </div>
               <button
