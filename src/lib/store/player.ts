@@ -513,8 +513,11 @@ export const usePlayer = create<PlayerState>()((set, get) => {
   /** Archive tracks have no direct URL until we ask /api/archive/metadata.
    *  Preview-only rows (Apple charts, Deezer search — 30-second clips) are
    *  upgraded to a FULL track here: 0) server-rendered MP3 (yt-dlp, instant
-   *  on cache hit), 1) embedded YouTube player via /match, 2) best match from
-   *  our own full-track sources (Audius), 3) the preview. */
+   *  on cache hit), 1) best match from our own full-track sources (Audius —
+   *  direct URL, reliable in any webview), 2) embedded YouTube player via
+   *  /match as the fallback. The 30-second preview is FORBIDDEN as a final
+   *  track: with no full source anywhere the row is skipped with a message
+   *  (the server render is warmed for the next attempt). */
   const ensurePlayable = async (track: Track): Promise<Track> => {
     // 30-second previews get resolved to the full song instead
     const upgradeable =
@@ -538,6 +541,31 @@ export const usePlayer = create<PlayerState>()((set, get) => {
         };
       }
     }
+    // FULL sources first: our own catalog (Audius…) serves a direct
+    // full-length URL that plays reliably in any webview. Prefer the hit
+    // whose duration matches the chart metadata — same title ≠ same song.
+    if (upgradeable && track.title) {
+      const found = await searchTracks(`${track.artist} ${track.title}`, 5).catch(() => [] as Track[]);
+      const full = found.filter(
+        (f) => f.streamUrl && f.source !== "itunes" && f.source !== "deezer" && !f.live
+      );
+      const want = track.duration ?? 0;
+      const hit =
+        (want > 0 ? full.find((f) => Math.abs((f.duration ?? 0) - want) <= 5) : undefined) ?? full[0];
+      if (hit) {
+        return {
+          ...track,
+          source: hit.source,
+          nativeId: hit.nativeId ?? track.nativeId,
+          streamUrl: hit.streamUrl,
+          duration: hit.duration || track.duration,
+          previewOnly: false,
+          previewFallback: track.streamUrl || undefined,
+          previewFrom: track.source,
+        };
+      }
+    }
+    // the YouTube embed is the full-track fallback (covers what Audius lacks)
     if (upgradeable) {
       const key = `${track.artist}|${track.title}`.toLowerCase();
       if (ytUpgradeCache.has(key)) {
@@ -572,31 +600,15 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       }
     }
 
-    // no full source from the render/match pipeline — before ever letting the
-    // 30-second preview become the FINAL track, look for a full match in our
-    // own sources (Audius, Archive, Jamendo…). The user asked for full
-    // compositions only: a preview may bridge loading, never end the song.
-    if (upgradeable && track.title) {
-      const found = await searchTracks(`${track.artist} ${track.title}`, 5).catch(() => [] as Track[]);
-      const hit = found.find(
-        (f) => f.streamUrl && f.source !== "itunes" && f.source !== "deezer" && !f.live
-      );
-      if (hit) {
-        return {
-          ...track,
-          source: hit.source,
-          nativeId: hit.nativeId ?? track.nativeId,
-          streamUrl: hit.streamUrl,
-          duration: hit.duration || track.duration,
-          previewOnly: false,
-          previewFallback: track.streamUrl || undefined,
-          previewFrom: track.source,
-        };
-      }
+    // regular full sources (audius / soundcloud / radio…) play what they gave
+    if (track.streamUrl && !upgradeable) return track;
+    // preview-only row (Apple charts, Deezer) with no full source anywhere:
+    // the 30-second clip is forbidden as a final track — warm the server
+    // render for the next attempt and let the caller skip with a message
+    if (upgradeable) {
+      void prepareFullTrack(track.artist, track.title, track.duration ?? undefined);
+      throw new Error("no-full-source");
     }
-    // last resort: the preview still bridges the wait while the server render
-    // runs in the background and swaps in place when it lands
-    if (track.streamUrl) return track;
     if (track.source === "archive" && track.archiveIdentifier) {
       const info = await resolveArchivePlayback(track.archiveIdentifier);
       return { ...track, streamUrl: info.streamUrl, duration: info.duration || track.duration };
@@ -719,8 +731,14 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       let playable: Track;
       try {
         playable = await ensurePlayable(track);
-      } catch {
-        set({ isPlaying: false, error: "Не удалось получить ссылку на трек" });
+      } catch (e) {
+        const noFull = e instanceof Error && e.message === "no-full-source";
+        set({
+          isPlaying: false,
+          error: noFull
+            ? "Полная версия трека не найдена — включаю следующий"
+            : "Не удалось получить ссылку на трек",
+        });
         setTimeout(() => {
           const s = get();
           if (s.error && s.current?.id === track.id) s.next(true);
