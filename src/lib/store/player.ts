@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { Track } from "@/lib/types";
 import { fetchTrending, searchTracks } from "@/lib/audius-client";
+import { searchSoundCloud } from "@/lib/soundcloud-client";
 import { resolveArchivePlayback } from "@/lib/archive-client";
 import { YtController, getYtController } from "@/lib/yt-embed";
 import { useLibrary } from "@/lib/store/library";
@@ -12,9 +13,9 @@ import { haptic } from "@/lib/telegram";
 import {
   audioUrlOf,
   fullTrackEligible,
-  getReadyFullUrl,
   pollFullTrack,
   prepareFullTrack,
+  type PrepareResponse,
 } from "@/lib/fulltrack";
 
 /**
@@ -512,12 +513,14 @@ export const usePlayer = create<PlayerState>()((set, get) => {
 
   /** Archive tracks have no direct URL until we ask /api/archive/metadata.
    *  Preview-only rows (Apple charts, Deezer search — 30-second clips) are
-   *  upgraded to a FULL track here: 0) server-rendered MP3 (yt-dlp, instant
-   *  on cache hit), 1) best match from our own full-track sources (Audius —
-   *  direct URL, reliable in any webview), 2) embedded YouTube player via
-   *  /match as the fallback. The 30-second preview is FORBIDDEN as a final
-   *  track: with no full source anywhere the row is skipped with a message
-   *  (the server render is warmed for the next attempt). */
+   *  upgraded to a FULL track; the chain is exhaustive before anything may
+   *  skip: 0) server-rendered MP3 (instant on cache hit), 1) Audius full
+   *  match (duration-aware, direct URL), 2) SoundCloud full match (the same
+   *  catalog the render uses first — works from datacenter IPs), 3) embedded
+   *  YouTube player via /match, 4) WAIT for the server render (yt-dlp:
+   *  scsearch → ytsearch) under the «полная версия готовится» badge. The
+   *  30-second preview is FORBIDDEN as a final track; only when every step
+   *  above fails does the row get skipped with a message. */
   const ensurePlayable = async (track: Track): Promise<Track> => {
     // 30-second previews get resolved to the full song instead
     const upgradeable =
@@ -527,14 +530,21 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       track.artist !== "Неизвестный исполнитель" &&
       track.previewOnly !== false &&
       !track.noUpgrade;
-    // server-side full MP3 («Веб») wins when it is already cached; otherwise
-    // the render is queued in the background and the swap happens on the fly
+    // server-side full MP3 («Веб»): one deduplicated job per track, kicked
+    // off right away — an already-cached file returns instantly; otherwise
+    // the render cooks in parallel with the quick lookups below and we WAIT
+    // for it at the end instead of giving up early
+    let renderJob: PrepareResponse | null = null;
     if (upgradeable) {
-      const fullUrl = await getReadyFullUrl(track).catch(() => null);
-      if (fullUrl) {
+      renderJob = await prepareFullTrack(
+        track.artist,
+        track.title,
+        track.duration ?? undefined
+      ).catch(() => null);
+      if (renderJob?.status === "done") {
         return {
           ...track,
-          streamUrl: fullUrl,
+          streamUrl: audioUrlOf(renderJob.key),
           previewOnly: false,
           previewFallback: track.streamUrl || undefined,
           previewFrom: track.source,
@@ -549,6 +559,29 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       const full = found.filter(
         (f) => f.streamUrl && f.source !== "itunes" && f.source !== "deezer" && !f.live
       );
+      const want = track.duration ?? 0;
+      const hit =
+        (want > 0 ? full.find((f) => Math.abs((f.duration ?? 0) - want) <= 5) : undefined) ?? full[0];
+      if (hit) {
+        return {
+          ...track,
+          source: hit.source,
+          nativeId: hit.nativeId ?? track.nativeId,
+          streamUrl: hit.streamUrl,
+          duration: hit.duration || track.duration,
+          previewOnly: false,
+          previewFallback: track.streamUrl || undefined,
+          previewFrom: track.source,
+        };
+      }
+    }
+    // SoundCloud full match — the same catalog the server render tries first
+    // (scsearch works from datacenter IPs); HLS playback is supported
+    if (upgradeable && track.title) {
+      const found = await searchSoundCloud(`${track.artist} ${track.title}`, 6).catch(
+        () => [] as Track[]
+      );
+      const full = found.filter((f) => f.streamUrl && !f.live);
       const want = track.duration ?? 0;
       const hit =
         (want > 0 ? full.find((f) => Math.abs((f.duration ?? 0) - want) <= 5) : undefined) ?? full[0];
@@ -602,13 +635,23 @@ export const usePlayer = create<PlayerState>()((set, get) => {
 
     // regular full sources (audius / soundcloud / radio…) play what they gave
     if (track.streamUrl && !upgradeable) return track;
-    // preview-only row (Apple charts, Deezer) with no full source anywhere:
-    // the 30-second clip is forbidden as a final track — warm the server
-    // render for the next attempt and let the caller skip with a message
-    if (upgradeable) {
-      void prepareFullTrack(track.artist, track.title, track.duration ?? undefined);
-      throw new Error("no-full-source");
+    // nothing instant worked — WAIT for the server render that has been
+    // cooking since the top of this function (yt-dlp: SoundCloud first, then
+    // YouTube — works where Piped mirrors fail), under the
+    // «полная версия готовится» badge. Never a 30-second clip.
+    if (upgradeable && renderJob) {
+      const outcome = await pollFullTrack(renderJob.key, 100_000);
+      if (outcome === "done") {
+        return {
+          ...track,
+          streamUrl: audioUrlOf(renderJob.key),
+          previewOnly: false,
+          previewFrom: track.source,
+        };
+      }
     }
+    // every source failed — the caller skips with an honest message
+    if (upgradeable) throw new Error("no-full-source");
     if (track.source === "archive" && track.archiveIdentifier) {
       const info = await resolveArchivePlayback(track.archiveIdentifier);
       return { ...track, streamUrl: info.streamUrl, duration: info.duration || track.duration };
