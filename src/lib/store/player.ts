@@ -147,6 +147,15 @@ function strictHit(found: Track[], want: number, title: string): Track | undefin
   });
 }
 
+/** A finished server render may only replace the track when the REAL length
+ *  of the file corresponds to the song metadata (±8% like the YouTube gate,
+ *  ≥6 s slack). A cover / remix / «best hits mix» that slipped through the
+ *  search would otherwise start right after «полная версия готовится…». */
+function renderDurationOk(want: number | undefined, got: number | undefined): boolean {
+  if (!want || want <= 0 || !got || got <= 0) return true; // nothing to compare — don't guess
+  return Math.abs(got - want) <= Math.max(6, want * 0.08);
+}
+
 async function loadIntoAudio(a: HTMLAudioElement, track: Track, url: string): Promise<void> {
   destroyHls();
 
@@ -469,9 +478,10 @@ export const usePlayer = create<PlayerState>()((set, get) => {
                 failed.title,
                 failed.duration ?? undefined
               );
+              const poll = prep ? await pollFullTrack(prep.key, 90_000) : null;
               if (
-                prep &&
-                (await pollFullTrack(prep.key, 90_000)) === "done" &&
+                poll?.outcome === "done" &&
+                renderDurationOk(failed.duration ?? undefined, poll.duration) &&
                 usePlayer.getState().current?.id === failed.id
               ) {
                 const rendered: Track = {
@@ -513,9 +523,15 @@ export const usePlayer = create<PlayerState>()((set, get) => {
    *  preview is on the plain audio element, swap to the full MP3 in place
    *  (position is preserved). Never interrupts the YouTube iframe — it is
    *  already playing the full song. */
-  const onFullReady = (track: Track, key: string, viaAudio: boolean) => {
+  const onFullReady = (track: Track, key: string, viaAudio: boolean, realDuration?: number) => {
     const s = usePlayer.getState();
     if (s.current?.id !== track.id) return; // the user moved on
+    // a wrong render (cover / remix / mix) must never start playing —
+    // keep whatever is on now instead
+    if (!renderDurationOk(track.duration ?? undefined, realDuration)) {
+      set({ fullPreparing: false });
+      return;
+    }
     set({ fullPreparing: false, fullReady: true });
     if (!viaAudio) return;
     const a = audioOf();
@@ -551,7 +567,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       const prep = await prepareFullTrack(track.artist, track.title, track.duration ?? undefined);
       if (!prep) return;
       if (prep.status === "done") {
-        onFullReady(track, prep.key, viaAudio);
+        onFullReady(track, prep.key, viaAudio, prep.duration);
         return;
       }
       if (prep.status === "failed") {
@@ -559,8 +575,8 @@ export const usePlayer = create<PlayerState>()((set, get) => {
         return;
       }
       set({ fullPreparing: true });
-      const outcome = await pollFullTrack(prep.key, 150_000);
-      if (outcome === "done") onFullReady(track, prep.key, viaAudio);
+      const poll = await pollFullTrack(prep.key, 150_000);
+      if (poll.outcome === "done") onFullReady(track, prep.key, viaAudio, poll.duration);
       else set({ fullPreparing: false });
     })();
   };
@@ -692,8 +708,8 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     // YouTube — works where Piped mirrors fail), under the
     // «полная версия готовится» badge. Never a 30-second clip.
     if (upgradeable && renderJob) {
-      const outcome = await pollFullTrack(renderJob.key, 100_000);
-      if (outcome === "done") {
+      const poll = await pollFullTrack(renderJob.key, 100_000);
+      if (poll.outcome === "done" && renderDurationOk(track.duration ?? undefined, poll.duration)) {
         return {
           ...track,
           streamUrl: audioUrlOf(renderJob.key),
@@ -702,8 +718,10 @@ export const usePlayer = create<PlayerState>()((set, get) => {
         };
       }
     }
-    // every source failed — the caller skips with an honest message
-    if (upgradeable) throw new Error("no-full-source");
+    // every full source failed — keep the 30-second fragment of the
+    // REQUESTED song instead of skipping to something else: a right-but-
+    // short playback beats «включаю следующий» and beats a wrong song
+    if (upgradeable) return track;
     if (track.source === "archive" && track.archiveIdentifier) {
       const info = await resolveArchivePlayback(track.archiveIdentifier);
       return { ...track, streamUrl: info.streamUrl, duration: info.duration || track.duration };
@@ -826,14 +844,8 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       let playable: Track;
       try {
         playable = await ensurePlayable(track);
-      } catch (e) {
-        const noFull = e instanceof Error && e.message === "no-full-source";
-        set({
-          isPlaying: false,
-          error: noFull
-            ? "Полная версия трека не найдена — включаю следующий"
-            : "Не удалось получить ссылку на трек",
-        });
+      } catch {
+        set({ isPlaying: false, error: "Не удалось получить ссылку на трек" });
         setTimeout(() => {
           const s = get();
           if (s.error && s.current?.id === track.id) s.next(true);

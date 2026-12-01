@@ -115,6 +115,75 @@ function cleanTitle(title: string): string {
     .trim();
 }
 
+/** Word tokens of a title: lowercased, brackets dropped, ≥2 chars. */
+const titleWordsFor = (s: string): string[] =>
+  s
+    .toLowerCase()
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
+    .split(/[^a-zа-яё0-9]+/)
+    .filter((w) => w.length >= 2);
+
+/** Same, but keeps the bracketed words — where «(cover)»/«(remix)» live. */
+const titleWordsRaw = (s: string): string[] =>
+  s
+    .toLowerCase()
+    .split(/[^a-zа-яё0-9]+/)
+    .filter((w) => w.length >= 2);
+
+/** The classic «чужая песня» markers in search results (covers, remixes,
+ *  sped-up edits, live cuts). Penalized unless the request asked for it. */
+const JUNK_MARKERS = new Set([
+  "cover",
+  "covers",
+  "remix",
+  "remixes",
+  "sped",
+  "slowed",
+  "reverb",
+  "nightcore",
+  "karaoke",
+  "instrumental",
+  "8d",
+  "mashup",
+  "bootleg",
+  "reaction",
+  "live",
+  "acoustic",
+  "extended",
+  "loop",
+]);
+
+/**
+ * Pure candidate scoring (unit-testable): a search result may only win when
+ * it is really the requested SONG. Zero title-word overlap = a mix / a
+ * different track (+60), partial overlap costs 10/word, cover/remix/sped-up
+ * markers cost 40 each, artist name in the title is a small bonus, and the
+ * base is closeness to the expected duration.
+ */
+export function scoreCandidateList(
+  listed: Candidate[],
+  opts: { exp: number; artist: string; title: string; minDur: number; maxDur: number }
+): Candidate[] {
+  const reqWords = titleWordsFor(cleanTitle(opts.title));
+  const reqRawWords = new Set(titleWordsRaw(`${opts.artist} ${opts.title}`));
+  const artistLower = opts.artist.toLowerCase();
+  const out: Candidate[] = [];
+  for (const c of listed) {
+    if (c.duration < opts.minDur || c.duration > opts.maxDur) continue;
+    const candWords = titleWordsFor(c.title);
+    const candRaw = titleWordsRaw(c.title);
+    const overlap = reqWords.filter((w) => candWords.includes(w)).length;
+    let score = Math.abs(c.duration - (opts.exp || c.duration));
+    if (reqWords.length > 0) score += overlap === 0 ? 60 : (reqWords.length - overlap) * 10;
+    for (const w of candRaw) {
+      if (JUNK_MARKERS.has(w) && !reqRawWords.has(w)) score += 40;
+    }
+    if (c.title.toLowerCase().includes(artistLower)) score -= 15;
+    out.push({ ...c, score });
+  }
+  return out;
+}
+
 /** Stable cache key for an artist/title pair. */
 export function fullKeyOf(artist: string, title: string): string {
   const norm = `${artist.trim().toLowerCase()}|${cleanTitle(title).toLowerCase()}`;
@@ -216,7 +285,6 @@ async function runJob(key: string): Promise<void> {
     // avoid 30-second snippets
     const minDur = exp > 0 ? Math.max(30, Math.floor(exp * 0.75)) : 60;
     const maxDur = Math.min(MAX_DURATION_SEC - 5, exp > 0 ? Math.ceil(exp * 1.4) : MAX_DURATION_SEC - 5);
-    const artistLower = artist.toLowerCase();
 
     /** Phase A: list search results with durations (no downloads). */
     const listCandidates = (src: string): Promise<Candidate[]> => {
@@ -324,18 +392,15 @@ async function runJob(key: string): Promise<void> {
       }
     };
 
-    // collect candidates from every source in order
+    // collect candidates from every source in order — only results that
+    // really look like the requested song (title overlap, no junk markers,
+    // duration inside the window) may win the download
     const candidates: Candidate[] = [];
     for (const src of sourceOrder()) {
       const listed = await listCandidates(src);
-      for (const c of listed) {
-        if (c.duration < minDur || c.duration > maxDur) continue;
-        // closest to the expected duration wins; official-looking titles
-        // (artist name in the track title) get a small bonus
-        let score = Math.abs(c.duration - (exp || c.duration));
-        if (exp > 0 && c.title.toLowerCase().includes(artistLower)) score -= 15;
-        candidates.push({ ...c, score });
-      }
+      candidates.push(
+        ...scoreCandidateList(listed, { exp, artist, title, minDur, maxDur })
+      );
       if (candidates.length > 0) break; // first working source is enough
     }
 
