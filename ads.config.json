@@ -21,7 +21,7 @@
     "player": [
       {
         "kind": "frame",
-        "title": "U-Player — Твоя музыка. Твой поток.",
+        "title": "TEST-ADMIN-EDIT",
         "linkUrl": "https://github.com/Valeriii78/UPlayer",
         "frameUrl": "/ads/u-player-house.html",
         "enabled": true
