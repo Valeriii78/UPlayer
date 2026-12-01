@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ChevronDown, ChevronUp, Loader2, LogOut, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Loader2, LogOut, Plus, Trash2, Upload } from "lucide-react";
 import type { AdsConfig, AdSlotName, SupportTexts } from "@/lib/ads-config";
 
 /**
@@ -170,6 +170,33 @@ export function AdminClient() {
     setSlotList(slot, list);
   };
 
+  const [uploading, setUploading] = useState<number | null>(null);
+
+  /** Banner image → committed to /public/ads/ via GitHub → /ads/… URL. */
+  const uploadImage = async (index: number, file: File) => {
+    setUploading(index);
+    setMessage(null);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const r = await fetch("/api/admin/upload", { method: "POST", body: fd });
+      const j = (await r.json()) as { ok?: boolean; url?: string; error?: string };
+      if (j.ok && j.url) {
+        patchCreative(index, { imageUrl: j.url });
+        setMessage({
+          ok: true,
+          text: "Картинка загружена в репозиторий — нажми «Сохранить и опубликовать».",
+        });
+      } else {
+        setMessage({ ok: false, text: j.error ?? "Загрузка не удалась" });
+      }
+    } catch {
+      setMessage({ ok: false, text: "Сеть недоступна — попробуй ещё раз" });
+    } finally {
+      setUploading(null);
+    }
+  };
+
   const patchSupportTexts = (lang: "ru" | "uk" | "en", patch: Partial<SupportTexts>) =>
     setConfig((c) =>
       c
@@ -335,13 +362,60 @@ export function AdminClient() {
                 <Field label="Заголовок" value={c.title ?? ""} onChange={(v) => patchCreative(i, { title: v })} />
                 <Field label="Кнопка (CTA)" value={c.cta ?? ""} onChange={(v) => patchCreative(i, { cta: v })} />
                 <Field wide label="Текст" value={c.text ?? ""} onChange={(v) => patchCreative(i, { text: v })} />
-                {c.kind !== "donate" && (
+                {c.kind !== "donate" && c.kind !== "image" && (
                   <Field
                     wide
-                    label={c.kind === "frame" ? "HTML-фрейм (/ads/…html или https://…)" : "Картинка (https://…)"}
-                    value={(c.kind === "frame" ? c.frameUrl : c.imageUrl) ?? ""}
-                    onChange={(v) => patchCreative(i, c.kind === "frame" ? { frameUrl: v } : { imageUrl: v })}
+                    label="HTML-фрейм (/ads/…html или https://…)"
+                    value={c.frameUrl ?? ""}
+                    onChange={(v) => patchCreative(i, { frameUrl: v })}
                   />
+                )}
+                {c.kind === "image" && (
+                  <div className="rounded-lg border border-white/10 bg-white/[0.04] p-2.5 sm:col-span-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-white/40">
+                        Картинка баннера
+                      </span>
+                      <label
+                        className={`flex cursor-pointer items-center gap-1.5 rounded-md bg-violet-600/80 px-2.5 py-1.5 text-[12px] font-semibold text-white hover:bg-violet-500 ${
+                          uploading !== null ? "pointer-events-none opacity-60" : ""
+                        }`}
+                      >
+                        {uploading === i ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Upload className="h-3.5 w-3.5" />
+                        )}
+                        {uploading === i ? "Загружаю…" : "Загрузить с устройства"}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            e.target.value = "";
+                            if (f) void uploadImage(i, f);
+                          }}
+                        />
+                      </label>
+                      <span className="text-[11px] text-white/35">PNG / JPEG / WebP / GIF, до 2 МБ — или вставь URL вручную</span>
+                    </div>
+                    {c.imageUrl && (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={c.imageUrl}
+                        alt=""
+                        className="mt-2 max-h-20 rounded-md border border-white/10 bg-white/5 object-contain"
+                      />
+                    )}
+                    <div className="mt-2">
+                      <Field
+                        label="Картинка (URL https://… или /ads/…)"
+                        value={c.imageUrl ?? ""}
+                        onChange={(v) => patchCreative(i, { imageUrl: v })}
+                      />
+                    </div>
+                  </div>
                 )}
               </div>
             </div>
