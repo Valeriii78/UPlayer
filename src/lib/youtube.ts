@@ -240,13 +240,20 @@ export async function ytMatchTrack(
 
       if (!best || score > best.score) best = { song: r, score };
     }
-    // require a confident match: artist present AND title present
+    // require a confident match: artist present AND title present AND — when
+    // the catalog row has a duration — the video must not deviate from it
+    // (a «sped up» remix or a 2× longer live cut once passed the word check)
     if (best) {
       const tt = norm(best.song.title);
       const up = norm(best.song.uploader);
       const artistOk = artistWords.some((w) => up.includes(w) || tt.includes(w));
       const titleOk = titleWords.some((w) => tt.includes(w));
-      if (!artistOk || !titleOk) best = null;
+      const durOk =
+        !targetDuration ||
+        targetDuration <= 45 ||
+        !best.song.duration ||
+        Math.abs(best.song.duration - targetDuration) / targetDuration <= 0.08;
+      if (!artistOk || !titleOk || !durOk) best = null;
     }
   } catch {
     best = null;

@@ -120,6 +120,33 @@ function destroyHls(): void {
  * Regular sources get a plain `src`; SoundCloud playlists are fed through
  * hls.js (lazy chunk import, only downloaded on the first SC track).
  */
+/** Significant words of a title, normalized — used to verify that a full-track
+ *  search hit is really the requested song, not just a look-alike. */
+function titleWords(s: string): string[] {
+  return s
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .split(" ")
+    .filter((w) => w.length >= 2);
+}
+
+/** A catalog (preview-only) row may only be replaced by a full-track hit that
+ *  is REALLY the same song: duration must match the chart metadata (±5 s) and
+ *  the hit's own title must mention the requested title. A blind «first search
+ *  result» once started a completely different song — never again. */
+function strictHit(found: Track[], want: number, title: string): Track | undefined {
+  if (!(want > 0) || !title) return undefined; // nothing to verify against — refuse to guess
+  const words = titleWords(title);
+  if (!words.length) return undefined;
+  return found.find((f) => {
+    if (!f.streamUrl || f.live) return false;
+    const d = f.duration ?? 0;
+    if (!d || Math.abs(d - want) > 5) return false;
+    const hw = titleWords(f.title ?? "");
+    return words.some((w) => hw.includes(w));
+  });
+}
+
 async function loadIntoAudio(a: HTMLAudioElement, track: Track, url: string): Promise<void> {
   destroyHls();
 
@@ -406,15 +433,17 @@ export const usePlayer = create<PlayerState>()((set, get) => {
         ytListenAt = 0;
         const s = get();
         const failed = s.current;
-        // the embed refused (blocked video / region) — try a FULL match from
-        // our own sources instead of ever swapping to the 30-second preview
-        if (failed?.previewFallback && failed.title) {
+        // the embed refused (blocked video / region / bad match) — the row the
+        // user actually asked for must still play: 1) a verified full match
+        // from our own sources, 2) WAIT for its server render (the job has
+        // been cooking since the resolve started), and only after both fail
+        // move on. Skipping straight to the next track made the queue play
+        // «что-то другое» instead of the requested song.
+        if (failed?.title && failed.artist && failed.source !== "radio" && !failed.live) {
           void (async () => {
             try {
               const found = await searchTracks(`${failed.artist} ${failed.title}`, 5);
-              const hit = found.find(
-                (f) => f.streamUrl && f.source !== "itunes" && f.source !== "deezer" && !f.live
-              );
+              const hit = strictHit(found, failed.duration ?? 0, failed.title ?? "");
               if (hit && usePlayer.getState().current?.id === failed.id) {
                 const upgraded: Track = {
                   ...failed,
@@ -429,6 +458,33 @@ export const usePlayer = create<PlayerState>()((set, get) => {
                 const index = Math.max(0, queue.findIndex((t) => t.id === upgraded.id));
                 set({ current: upgraded, queue, index, error: null });
                 startCurrent(upgraded);
+                return;
+              }
+            } catch {
+              /* fall through to the render wait */
+            }
+            try {
+              const prep = await prepareFullTrack(
+                failed.artist,
+                failed.title,
+                failed.duration ?? undefined
+              );
+              if (
+                prep &&
+                (await pollFullTrack(prep.key, 90_000)) === "done" &&
+                usePlayer.getState().current?.id === failed.id
+              ) {
+                const rendered: Track = {
+                  ...failed,
+                  streamUrl: audioUrlOf(prep.key),
+                  previewOnly: false,
+                  previewFallback: undefined,
+                  previewFrom: failed.source,
+                };
+                const queue = s.queue.map((t) => (t.id === rendered.id ? rendered : t));
+                const index = Math.max(0, queue.findIndex((t) => t.id === rendered.id));
+                set({ current: rendered, queue, index, error: null, fullReady: true });
+                startCurrent(rendered);
                 return;
               }
             } catch {
@@ -552,16 +608,13 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       }
     }
     // FULL sources first: our own catalog (Audius…) serves a direct
-    // full-length URL that plays reliably in any webview. Prefer the hit
-    // whose duration matches the chart metadata — same title ≠ same song.
+    // full-length URL that plays reliably in any webview — but ONLY a
+    // verified match may start (duration ±5 s AND the title must really
+    // correspond); an unverified «first search result» played a different
+    // song, so now an unverified candidate is simply skipped
     if (upgradeable && track.title) {
       const found = await searchTracks(`${track.artist} ${track.title}`, 5).catch(() => [] as Track[]);
-      const full = found.filter(
-        (f) => f.streamUrl && f.source !== "itunes" && f.source !== "deezer" && !f.live
-      );
-      const want = track.duration ?? 0;
-      const hit =
-        (want > 0 ? full.find((f) => Math.abs((f.duration ?? 0) - want) <= 5) : undefined) ?? full[0];
+      const hit = strictHit(found, track.duration ?? 0, track.title);
       if (hit) {
         return {
           ...track,
@@ -576,15 +629,14 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       }
     }
     // SoundCloud full match — the same catalog the server render tries first
-    // (scsearch works from datacenter IPs); HLS playback is supported
+    // (scsearch works from datacenter IPs); HLS playback is supported. Same
+    // strict verification as Audius: duration ±5 s, title correspondence —
+    // no blind guessing
     if (upgradeable && track.title) {
       const found = await searchSoundCloud(`${track.artist} ${track.title}`, 6).catch(
         () => [] as Track[]
       );
-      const full = found.filter((f) => f.streamUrl && !f.live);
-      const want = track.duration ?? 0;
-      const hit =
-        (want > 0 ? full.find((f) => Math.abs((f.duration ?? 0) - want) <= 5) : undefined) ?? full[0];
+      const hit = strictHit(found, track.duration ?? 0, track.title);
       if (hit) {
         return {
           ...track,
