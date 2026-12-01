@@ -36,6 +36,9 @@ done
 # binary to the real project root.
 mkdir -p /home/z/my-project/data/audio-cache
 
+# admin panel env (ADMIN_PASSWORD, GITHUB_TOKEN, ...) lives in .env
+set -a; [ -f /home/z/my-project/.env ] && . /home/z/my-project/.env; set +a
+
 nohup bash -c 'NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 UPLAYER_AUDIO_DIR=/home/z/my-project/data/audio-cache UPLAYER_YTDLP=/home/z/my-project/bin/yt-dlp bun .next/standalone/server.js' > prod.log 2>&1 &
 sleep 3
 

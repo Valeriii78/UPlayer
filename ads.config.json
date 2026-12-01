@@ -1,0 +1,38 @@
+{
+  "slots": {
+    "home-feed": [
+      {
+        "kind": "frame",
+        "title": "U-Player — Твоя музыка. Твой поток.",
+        "linkUrl": "https://github.com/Valeriii78/UPlayer",
+        "frameUrl": "/ads/u-player-house.html",
+        "enabled": true
+      }
+    ],
+    "home-bottom": [
+      {
+        "kind": "frame",
+        "title": "U-Player — Твоя музыка. Твой поток.",
+        "linkUrl": "https://github.com/Valeriii78/UPlayer",
+        "frameUrl": "/ads/u-player-house.html",
+        "enabled": true
+      }
+    ],
+    "player": [
+      {
+        "kind": "frame",
+        "title": "U-Player — Твоя музыка. Твой поток.",
+        "linkUrl": "https://github.com/Valeriii78/UPlayer",
+        "frameUrl": "/ads/u-player-house.html",
+        "enabled": true
+      }
+    ],
+    "library": [],
+    "search": []
+  },
+  "support": {
+    "enabled": true,
+    "linkUrl": "/donate",
+    "texts": {}
+  }
+}

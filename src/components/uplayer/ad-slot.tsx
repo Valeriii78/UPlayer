@@ -19,7 +19,9 @@ interface AdCreative {
   frameUrl?: string;
   imageUrl?: string;
   linkUrl?: string;
+  title?: string;
   text?: string;
+  cta?: string;
 }
 
 const DISMISS_KEY = "uplayer-ad-dismiss";
@@ -91,11 +93,11 @@ export function AdSlot({
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-blue-500">
               <Heart className="h-3.5 w-3.5 text-white" fill="currentColor" />
             </span>
-            <p className="text-[13px] font-semibold text-white">{t("ad_support_title")}</p>
+            <p className="text-[13px] font-semibold text-white">{creative.title ?? t("ad_support_title")}</p>
           </div>
-          <p className="mt-1.5 pr-5 text-[12px] leading-snug text-white/55">{t("ad_support_text")}</p>
+          <p className="mt-1.5 pr-5 text-[12px] leading-snug text-white/55">{creative.text ?? t("ad_support_text")}</p>
           <span className="mt-2.5 inline-flex h-8 items-center rounded-full bg-white/[0.09] px-4 text-[12.5px] font-semibold text-white transition-colors hover:bg-white/[0.15]">
-            {t("ad_support_cta")} →
+            {creative.cta ?? t("ad_support_cta")} →
           </span>
         </a>
       </div>

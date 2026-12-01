@@ -13,6 +13,9 @@ const nextConfig: NextConfig = {
     "/api/playback/prepare": ["./bin/**"],
     "/api/playback/audio": ["./bin/**"],
     "/api/playback/status": ["./bin/**"],
+    // the monetization config the admin panel commits and /api/ads serves
+    "/api/ads": ["./ads.config.json"],
+    "/api/admin/ads": ["./ads.config.json"],
   },
   // The prerendered document used to be served with `s-maxage=31536000`,
   // which let shared caches (gateway, Telegram webview) pin an old HTML for
